@@ -1,0 +1,31 @@
+@media print {
+  /* Hide navigation and footer when printing */
+  header,
+  nav,
+  footer,
+  .print\\:hidden {
+    display: none !important;
+  }
+
+  /* Remove background colors and shadows for cleaner print */
+  body {
+    background: white !important;
+  }
+
+  /* Ensure prescription card takes full width */
+  .print\\:max-w-none {
+    max-width: none !important;
+  }
+
+  /* Remove margins/padding from main container */
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  /* Page setup */
+  @page {
+    margin: 1cm;
+    size: A4;
+  }
+}
