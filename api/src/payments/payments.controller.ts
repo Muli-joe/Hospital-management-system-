@@ -1,0 +1,8 @@
+import { Controller } from '@nestjs/common';
+import { PaymentsService } from './payments.service';
+
+@Controller('payments')
+export class PaymentsController {
+  constructor(private readonly service: PaymentsService) {}
+  // TODO: implement endpoints (see README / docs/architecture-notes.md)
+}

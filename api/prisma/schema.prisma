@@ -1,0 +1,114 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PATIENT
+  DOCTOR
+  ADMIN
+}
+
+enum ConsultationStatus {
+  OPEN
+  IN_PROGRESS
+  PHYSICAL_VISIT_RECOMMENDED
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+model User {
+  id           Int         @id @default(autoincrement())
+  name         String
+  email        String      @unique
+  passwordHash String
+  role         Role        @default(PATIENT)
+  verified     Boolean     @default(false)
+  specialty    String?
+  bio          String?
+  departmentId Int?
+  department   Department? @relation(fields: [departmentId], references: [id])
+  createdAt    DateTime    @default(now())
+
+  consultationsAsPatient Consultation[] @relation("PatientConsultations")
+  consultationsAsDoctor  Consultation[] @relation("DoctorConsultations")
+  messages               Message[]
+  prescriptionsIssued    Prescription[]
+}
+
+model Department {
+  id            Int            @id @default(autoincrement())
+  name          String         @unique
+  description   String?
+  fee           Decimal        @db.Decimal(10, 2)
+  doctors       User[]
+  consultations Consultation[]
+}
+
+model Consultation {
+  id              Int                @id @default(autoincrement())
+  symptoms        String
+  status          ConsultationStatus @default(OPEN)
+  virtualCallLink String?
+  patientId       Int
+  doctorId        Int?
+  departmentId    Int
+  patient         User               @relation("PatientConsultations", fields: [patientId], references: [id])
+  doctor          User?              @relation("DoctorConsultations", fields: [doctorId], references: [id])
+  department      Department         @relation(fields: [departmentId], references: [id])
+  messages        Message[]
+  prescriptions   Prescription[]
+  payment         Payment?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@index([patientId])
+  @@index([doctorId])
+}
+
+model Message {
+  id             Int          @id @default(autoincrement())
+  content        String
+  consultationId Int
+  senderId       Int
+  consultation   Consultation @relation(fields: [consultationId], references: [id])
+  sender         User         @relation(fields: [senderId], references: [id])
+  createdAt      DateTime     @default(now())
+
+  @@index([consultationId])
+}
+
+model Prescription {
+  id               Int          @id @default(autoincrement())
+  verificationCode String       @unique
+  medication       String
+  dosage           String
+  instructions     String?
+  consultationId   Int
+  doctorId         Int
+  consultation     Consultation @relation(fields: [consultationId], references: [id])
+  doctor           User         @relation(fields: [doctorId], references: [id])
+  issuedAt         DateTime     @default(now())
+  // Immutable by design: no update/delete endpoints.
+}
+
+model Payment {
+  id             Int           @id @default(autoincrement())
+  reference      String        @unique
+  amount         Decimal       @db.Decimal(10, 2)
+  status         PaymentStatus @default(PENDING)
+  consultationId Int           @unique
+  consultation   Consultation  @relation(fields: [consultationId], references: [id])
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+}
