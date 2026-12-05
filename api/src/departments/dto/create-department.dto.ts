@@ -1,8 +1,29 @@
-import { IsOptional, IsString } from 'class-validator';
+
+import {
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  MinLength,
+  MaxLength,
+  IsNumber,
+  Min,
+  Max,
+} from 'class-validator';
 
 export class CreateDepartmentDto {
-  // TODO: add validated fields
+  @IsString()
+  @IsNotEmpty()
+  @MinLength(2)
+  @MaxLength(100)
+  name: string;
+
   @IsOptional()
   @IsString()
-  placeholder?: string;
+  @MaxLength(500)
+  description?: string;
+
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(99999999.99)
+  fee: number;
 }
