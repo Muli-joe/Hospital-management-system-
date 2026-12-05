@@ -5,7 +5,7 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import { ConsultationStatus, Prisma, Role } from '@prisma/client';
+import { ConsultationStatus, Role } from '@prisma/client';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePrescriptionDto } from './dto/create-prescription.dto';
@@ -14,8 +14,9 @@ export interface CodeRecord {
   consultationId: number;
   doctorId: number;
   patientId: number;
-  medications: unknown;
-  notes?: string | null;
+  medication: string;
+  dosage: string;
+  instructions?: string | null;
   issuedAt: Date;
 }
 
@@ -28,7 +29,6 @@ export interface AuthUser {
 export const CODE_PATTERN = /^[A-F0-9]{8}-[A-F0-9]{16}$/;
 
 // JSON with sorted keys, so the same record always serialises the same way.
-// Postgres jsonb does not keep key order, so a plain JSON.stringify is not safe.
 export function canonicalStringify(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalStringify).join(',')}]`;
   if (value && typeof value === 'object') {
@@ -47,8 +47,9 @@ export function generateVerificationCode(record: CodeRecord, salt: string, secre
     consultationId: record.consultationId,
     doctorId: record.doctorId,
     patientId: record.patientId,
-    medications: record.medications,
-    notes: record.notes ?? '',
+    medication: record.medication,
+    dosage: record.dosage,
+    instructions: record.instructions ?? '',
     issuedAt: record.issuedAt.toISOString(),
     salt,
   });
@@ -75,28 +76,20 @@ export class PrescriptionsService {
     if (consultation.doctorId !== doctor.id) {
       throw new ForbiddenException('Only the assigned doctor can issue a prescription');
     }
-    if (
-      consultation.status === ConsultationStatus.PENDING_PAYMENT ||
-      consultation.status === ConsultationStatus.CANCELLED
-    ) {
-      throw new BadRequestException('A prescription cannot be issued for this consultation');
+    if (consultation.status === ConsultationStatus.CANCELLED) {
+      throw new BadRequestException('A prescription cannot be issued for a cancelled consultation');
     }
 
-    const medications = dto.medications.map((m) => ({
-      name: m.name,
-      dosage: m.dosage,
-      frequency: m.frequency,
-      duration: m.duration,
-    }));
     const issuedAt = new Date();
     const salt = randomBytes(4).toString('hex').toUpperCase();
-    const code = generateVerificationCode(
+    const verificationCode = generateVerificationCode(
       {
         consultationId: consultation.id,
         doctorId: doctor.id,
         patientId: consultation.patientId,
-        medications,
-        notes: dto.notes,
+        medication: dto.medication,
+        dosage: dto.dosage,
+        instructions: dto.instructions,
         issuedAt,
       },
       salt,
@@ -105,24 +98,25 @@ export class PrescriptionsService {
 
     return this.prisma.prescription.create({
       data: {
-        code,
+        verificationCode,
         consultationId: consultation.id,
         doctorId: doctor.id,
-        patientId: consultation.patientId,
-        medications: medications as Prisma.InputJsonValue,
-        notes: dto.notes,
-        createdAt: issuedAt,
+        medication: dto.medication,
+        dosage: dto.dosage,
+        instructions: dto.instructions,
+        issuedAt,
       },
     });
   }
 
   // Patients see their own, doctors see the ones they issued.
   async findMine(user: AuthUser) {
-    const where = user.role === Role.DOCTOR ? { doctorId: user.id } : { patientId: user.id };
+    const where =
+      user.role === Role.DOCTOR ? { doctorId: user.id } : { consultation: { patientId: user.id } };
     return this.prisma.prescription.findMany({
       where,
-      orderBy: { createdAt: 'desc' },
-      include: { doctor: { select: { id: true, fullName: true, specialty: true } } },
+      orderBy: { issuedAt: 'desc' },
+      include: { doctor: { select: { id: true, name: true } } },
     });
   }
 
@@ -130,12 +124,12 @@ export class PrescriptionsService {
     const prescription = await this.prisma.prescription.findUnique({
       where: { id },
       include: {
-        doctor: { select: { id: true, fullName: true, specialty: true } },
-        patient: { select: { id: true, fullName: true } },
+        doctor: { select: { id: true, name: true } },
+        consultation: { select: { patientId: true, patient: { select: { id: true, name: true } } } },
       },
     });
     if (!prescription) throw new NotFoundException('Prescription not found');
-    if (prescription.patientId !== user.id && prescription.doctorId !== user.id) {
+    if (prescription.consultation.patientId !== user.id && prescription.doctorId !== user.id) {
       throw new ForbiddenException('You do not have access to this prescription');
     }
     return prescription;
@@ -149,10 +143,10 @@ export class PrescriptionsService {
     if (!CODE_PATTERN.test(normalised)) throw invalid();
 
     const record = await this.prisma.prescription.findUnique({
-      where: { code: normalised },
+      where: { verificationCode: normalised },
       include: {
-        doctor: { select: { fullName: true } },
-        consultation: { select: { department: { select: { name: true } } } },
+        doctor: { select: { name: true } },
+        consultation: { select: { patientId: true, department: { select: { name: true } } } },
       },
     });
     if (!record) throw invalid();
@@ -163,10 +157,11 @@ export class PrescriptionsService {
       {
         consultationId: record.consultationId,
         doctorId: record.doctorId,
-        patientId: record.patientId,
-        medications: record.medications,
-        notes: record.notes,
-        issuedAt: record.createdAt,
+        patientId: record.consultation.patientId,
+        medication: record.medication,
+        dosage: record.dosage,
+        instructions: record.instructions,
+        issuedAt: record.issuedAt,
       },
       salt,
       this.secret(),
@@ -177,8 +172,8 @@ export class PrescriptionsService {
 
     return {
       valid: true,
-      issuedAt: record.createdAt,
-      doctorName: record.doctor.fullName,
+      issuedAt: record.issuedAt,
+      doctorName: record.doctor.name,
       department: record.consultation.department.name,
     };
   }

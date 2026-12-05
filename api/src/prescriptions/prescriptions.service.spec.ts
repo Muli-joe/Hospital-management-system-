@@ -12,11 +12,17 @@ const record = {
   consultationId: 1,
   doctorId: 2,
   patientId: 3,
-  medications: [{ name: 'Amoxicillin', dosage: '500mg', frequency: '3x daily', duration: '5 days' }],
-  notes: 'Take with food',
+  medication: 'Amoxicillin',
+  dosage: '500mg 3x daily',
+  instructions: 'Take with food',
   issuedAt,
 };
-const dto = { consultationId: 1, medications: record.medications, notes: 'Take with food' };
+const dto = {
+  consultationId: 1,
+  medication: 'Amoxicillin',
+  dosage: '500mg 3x daily',
+  instructions: 'Take with food',
+};
 
 describe('PrescriptionsService', () => {
   let prisma: any;
@@ -43,7 +49,7 @@ describe('PrescriptionsService', () => {
     it('changes when the salt, the contents or the secret change', () => {
       const base = generateVerificationCode(record, 'A1B2C3D4', SECRET);
       expect(generateVerificationCode(record, 'FFFFFFFF', SECRET).split('-')[1]).not.toBe(base.split('-')[1]);
-      expect(generateVerificationCode({ ...record, notes: 'changed' }, 'A1B2C3D4', SECRET)).not.toBe(base);
+      expect(generateVerificationCode({ ...record, dosage: 'changed' }, 'A1B2C3D4', SECRET)).not.toBe(base);
       expect(generateVerificationCode(record, 'A1B2C3D4', 'other')).not.toBe(base);
     });
     it('ignores object key order', () => {
@@ -60,16 +66,16 @@ describe('PrescriptionsService', () => {
       prisma.consultation.findUnique.mockResolvedValue({ id: 1, doctorId: 99, patientId: 3, status: 'IN_PROGRESS' });
       await expect(service.issue({ id: 2, role: 'DOCTOR' }, dto)).rejects.toThrow(ForbiddenException);
     });
-    it('rejects unpaid or cancelled consultations', async () => {
-      prisma.consultation.findUnique.mockResolvedValue({ id: 1, doctorId: 2, patientId: 3, status: 'PENDING_PAYMENT' });
+    it('rejects a cancelled consultation', async () => {
+      prisma.consultation.findUnique.mockResolvedValue({ id: 1, doctorId: 2, patientId: 3, status: 'CANCELLED' });
       await expect(service.issue({ id: 2, role: 'DOCTOR' }, dto)).rejects.toThrow(BadRequestException);
     });
     it('creates the prescription with a valid code for the assigned doctor', async () => {
       prisma.consultation.findUnique.mockResolvedValue({ id: 1, doctorId: 2, patientId: 3, status: 'IN_PROGRESS' });
       prisma.prescription.create.mockImplementation(({ data }) => Promise.resolve({ id: 10, ...data }));
       const result = await service.issue({ id: 2, role: 'DOCTOR' }, dto);
-      expect(result.code).toMatch(CODE_PATTERN);
-      expect(prisma.prescription.create.mock.calls[0][0].data.patientId).toBe(3);
+      expect(result.verificationCode).toMatch(CODE_PATTERN);
+      expect(prisma.prescription.create.mock.calls[0][0].data.doctorId).toBe(2);
     });
   });
 
@@ -82,7 +88,7 @@ describe('PrescriptionsService', () => {
 
   describe('findOne', () => {
     it('allows the patient or the issuing doctor and blocks others', async () => {
-      prisma.prescription.findUnique.mockResolvedValue({ id: 1, patientId: 3, doctorId: 2 });
+      prisma.prescription.findUnique.mockResolvedValue({ id: 1, doctorId: 2, consultation: { patientId: 3 } });
       await expect(service.findOne(1, { id: 3, role: 'PATIENT' })).resolves.toBeDefined();
       await expect(service.findOne(1, { id: 2, role: 'DOCTOR' })).resolves.toBeDefined();
       await expect(service.findOne(1, { id: 77, role: 'PATIENT' })).rejects.toThrow(ForbiddenException);
@@ -93,11 +99,15 @@ describe('PrescriptionsService', () => {
     const salt = 'A1B2C3D4';
     const code = generateVerificationCode(record, salt, SECRET);
     const stored = {
-      ...record,
-      createdAt: issuedAt,
-      code,
-      doctor: { fullName: 'Dr. Amina Otieno' },
-      consultation: { department: { name: 'General Medicine' } },
+      consultationId: 1,
+      doctorId: 2,
+      medication: record.medication,
+      dosage: record.dosage,
+      instructions: record.instructions,
+      issuedAt,
+      verificationCode: code,
+      doctor: { name: 'Dr. Amina Otieno' },
+      consultation: { patientId: 3, department: { name: 'General Medicine' } },
     };
 
     it('returns minimal data for a real code', async () => {
@@ -119,7 +129,7 @@ describe('PrescriptionsService', () => {
       expect(prisma.prescription.findUnique).not.toHaveBeenCalled();
     });
     it('throws 404 when the stored record no longer matches its code', async () => {
-      prisma.prescription.findUnique.mockResolvedValue({ ...stored, notes: 'tampered' });
+      prisma.prescription.findUnique.mockResolvedValue({ ...stored, dosage: 'tampered' });
       await expect(service.verify(code)).rejects.toThrow(NotFoundException);
     });
   });

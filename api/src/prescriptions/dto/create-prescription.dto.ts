@@ -1,50 +1,23 @@
 import { Type } from 'class-transformer';
-import {
-  ArrayMinSize,
-  IsArray,
-  IsInt,
-  IsNotEmpty,
-  IsOptional,
-  IsString,
-  MaxLength,
-  ValidateNested,
-} from 'class-validator';
-
-export class MedicationDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(120)
-  name: string;
-
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(60)
-  dosage: string;
-
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(60)
-  frequency: string;
-
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(60)
-  duration: string;
-}
+import { IsInt, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class CreatePrescriptionDto {
   @Type(() => Number)
   @IsInt()
   consultationId: number;
 
-  @IsArray()
-  @ArrayMinSize(1)
-  @ValidateNested({ each: true })
-  @Type(() => MedicationDto)
-  medications: MedicationDto[];
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  medication: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  dosage: string;
 
   @IsOptional()
   @IsString()
   @MaxLength(1000)
-  notes?: string;
+  instructions?: string;
 }
