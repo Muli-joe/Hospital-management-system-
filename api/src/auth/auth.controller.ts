@@ -1,13 +1,16 @@
-
 import {
   Body,
   Controller,
   Post,
+  Get,
+  UseGuards,
+  Req,
 } from '@nestjs/common';
 
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
+import { JwtAuthGuard } from './jwt-auth.guard';
 
 @Controller('auth')
 export class AuthController {
@@ -26,5 +29,11 @@ export class AuthController {
       loginDto.email,
       loginDto.password,
     );
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('me')
+  async getMe(@Req() req: { user: { id: number } }) {
+    return this.authService.getProfile(req.user.id);
   }
 }
