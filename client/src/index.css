@@ -2,27 +2,13 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Smooth scrolling for the whole app */
-html {
-  scroll-behavior: smooth;
-}
-
-/* Prevent layout shift when body scroll is locked (mobile menu) */
-body {
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-/* Focus ring consistency */
-:focus-visible {
-  outline: 2px solid #2563eb;
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-/* Better default for form inputs */
-input[type="number"]::-webkit-inner-spin-button,
-input[type="number"]::-webkit-outer-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
+/* Printing a prescription: hide site chrome so only the card prints. */
+@media print {
+  nav[aria-label="Main"],
+  button[aria-label="Open AI helper"] {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
 }
