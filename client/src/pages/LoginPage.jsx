@@ -56,7 +56,6 @@ export default function LoginPage() {
     setIsLoading(true);
     try {
       await login({ email: email.trim(), password });
-      // Redirect happens via the useEffect above after user state updates
     } catch (err) {
       setFormError(err.message || 'Invalid email or password. Please try again.');
     } finally {
@@ -67,57 +66,34 @@ export default function LoginPage() {
   const isMockMode = import.meta.env.VITE_MOCK_MODE === 'true';
 
   return (
-    <div className="flex min-h-screen bg-gray-50">
-      {/* Left: Branding Panel (hidden on mobile) */}
-      <div className="hidden w-1/2 flex-col justify-between bg-gradient-to-br from-blue-600 to-blue-800 p-12 text-white lg:flex">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/20 backdrop-blur">
-              <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
+      <div className="w-full max-w-md">
+        {/* Auth Card */}
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+          {/* MedConnect Wordmark */}
+          <div className="mb-8 flex items-center justify-center gap-2.5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-600 text-white">
+              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
               </svg>
             </div>
-            <span className="text-xl font-bold">Online Hospital</span>
-          </div>
-        </div>
-
-        <div className="space-y-6">
-          <h1 className="text-4xl font-bold leading-tight">
-            Your health,<br />accessible anywhere.
-          </h1>
-          <p className="text-lg text-blue-100">
-            Browse departments, chat with doctors, receive verified prescriptions, and get the care you need — all from one secure platform.
-          </p>
-        </div>
-
-        <p className="text-sm text-blue-200">
-          © 2026 Online Hospital Extension System
-        </p>
-      </div>
-
-      {/* Right: Login Form */}
-      <div className="flex w-full items-center justify-center p-6 lg:w-1/2">
-        <div className="w-full max-w-md">
-          {/* Mobile brand header */}
-          <div className="mb-8 flex items-center gap-2 lg:hidden">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-600 text-white">
-              <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-              </svg>
+            <div className="text-xl">
+              <span className="font-bold text-blue-900">Med</span>
+              <span className="font-bold text-teal-600">Connect</span>
             </div>
-            <span className="text-xl font-bold text-gray-900">Online Hospital</span>
           </div>
 
-          <div className="mb-8">
-            <h2 className="text-2xl font-bold text-gray-900">Welcome back</h2>
-            <p className="mt-2 text-sm text-gray-600">
+          {/* Heading */}
+          <div className="mb-6 text-center">
+            <h2 className="text-2xl font-bold text-blue-900">Welcome back</h2>
+            <p className="mt-2 text-sm text-slate-600">
               Sign in to access your consultations and prescriptions.
             </p>
           </div>
 
-          {/* Redirect message banner (e.g., session expired) */}
+          {/* Session expired / redirect message banner */}
           {redirectMessage && (
-            <div className="mb-4 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+            <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
               <svg className="mt-0.5 h-4 w-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
               </svg>
@@ -125,9 +101,19 @@ export default function LoginPage() {
             </div>
           )}
 
+          {/* Demo mode hint */}
+          {isMockMode && (
+            <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-teal-200 bg-teal-50 p-3 text-xs text-teal-800">
+              <svg className="mt-0.5 h-4 w-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span><strong className="text-teal-900">Demo mode active:</strong> Use any email/password to log in.</span>
+            </div>
+          )}
+
           {/* Form-level error */}
           {formError && (
-            <div className="mb-4 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+            <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">
               <svg className="mt-0.5 h-4 w-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
@@ -135,17 +121,10 @@ export default function LoginPage() {
             </div>
           )}
 
-          {/* Demo mode hint */}
-          {isMockMode && (
-            <div className="mb-4 rounded-md border border-purple-200 bg-purple-50 p-3 text-xs text-purple-800">
-              <strong>Demo Mode Active:</strong> Use any email/password to log in.
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             {/* Email Field */}
             <div>
-              <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-gray-700">
+              <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-slate-700">
                 Email address
               </label>
               <input
@@ -156,16 +135,16 @@ export default function LoginPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 aria-invalid={!!fieldErrors.email}
                 aria-describedby={fieldErrors.email ? 'email-error' : undefined}
-                className={`block w-full rounded-md border px-3 py-2 text-sm shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-offset-0 ${
+                className={`block w-full rounded-xl border px-3.5 py-2.5 text-sm shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-offset-0 ${
                   fieldErrors.email
-                    ? 'border-red-300 focus:border-red-500 focus:ring-red-200'
-                    : 'border-gray-300 focus:border-blue-500 focus:ring-blue-200'
+                    ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-200'
+                    : 'border-slate-300 focus:border-teal-500 focus:ring-teal-500/20'
                 }`}
                 placeholder="you@example.com"
                 disabled={isLoading}
               />
               {fieldErrors.email && (
-                <p id="email-error" className="mt-1 text-xs text-red-600" role="alert">
+                <p id="email-error" className="mt-1.5 text-xs text-rose-600" role="alert">
                   {fieldErrors.email}
                 </p>
               )}
@@ -173,7 +152,7 @@ export default function LoginPage() {
 
             {/* Password Field */}
             <div>
-              <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-gray-700">
+              <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-slate-700">
                 Password
               </label>
               <div className="relative">
@@ -185,10 +164,10 @@ export default function LoginPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   aria-invalid={!!fieldErrors.password}
                   aria-describedby={fieldErrors.password ? 'password-error' : undefined}
-                  className={`block w-full rounded-md border px-3 py-2 pr-10 text-sm shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-offset-0 ${
+                  className={`block w-full rounded-xl border px-3.5 py-2.5 pr-11 text-sm shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-offset-0 ${
                     fieldErrors.password
-                      ? 'border-red-300 focus:border-red-500 focus:ring-red-200'
-                      : 'border-gray-300 focus:border-blue-500 focus:ring-blue-200'
+                      ? 'border-rose-300 focus:border-rose-500 focus:ring-rose-200'
+                      : 'border-slate-300 focus:border-teal-500 focus:ring-teal-500/20'
                   }`}
                   placeholder="••••••••"
                   disabled={isLoading}
@@ -196,7 +175,7 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-gray-500 hover:text-gray-700"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                   tabIndex={-1}
                 >
@@ -213,7 +192,7 @@ export default function LoginPage() {
                 </button>
               </div>
               {fieldErrors.password && (
-                <p id="password-error" className="mt-1 text-xs text-red-600" role="alert">
+                <p id="password-error" className="mt-1.5 text-xs text-rose-600" role="alert">
                   {fieldErrors.password}
                 </p>
               )}
@@ -222,7 +201,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={isLoading}
-              className="flex w-full items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isLoading ? (
                 <>
@@ -238,13 +217,18 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <p className="mt-6 text-center text-sm text-gray-600">
+          <p className="mt-6 text-center text-sm text-slate-600">
             Don't have an account?{' '}
-            <Link to="/register" className="font-medium text-blue-600 hover:text-blue-700">
+            <Link to="/register" className="font-medium text-teal-600 transition-colors hover:text-teal-700">
               Create one
             </Link>
           </p>
         </div>
+
+        {/* Page footer */}
+        <p className="mt-6 text-center text-xs text-slate-500">
+          © 2026 MedConnect · Mji Bora Memorial Hospital
+        </p>
       </div>
     </div>
   );
