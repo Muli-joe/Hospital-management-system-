@@ -49,6 +49,8 @@ export default function ChatThread({ messages = [], consultationStatus, currentU
             </div>
           </div>
         );
+      case 'COMPLETED':
+      case 'CANCELLED':
       case 'CLOSED':
         return (
           <div className="mx-auto mb-4 max-w-2xl rounded-lg border border-gray-300 bg-gray-50 p-4 text-center">

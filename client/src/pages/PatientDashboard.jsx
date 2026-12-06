@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { getMyConsultations, getMyPrescriptions } from '../api/mockData';
+import { getMyConsultations, getMyPrescriptions } from '../api/consultations';
 import {
   asList,
   consultationMeta,
@@ -135,7 +135,7 @@ export default function PatientDashboard() {
   );
 
   const unpaid = useMemo(
-    () => sortedConsultations.filter((c) => c.paymentStatus === 'PENDING' || c.paymentStatus === 'FAILED'),
+    () => sortedConsultations.filter((c) => isActiveConsultation(c.status) && (c.paymentStatus === 'PENDING' || c.paymentStatus === 'FAILED')),
     [sortedConsultations]
   );
 

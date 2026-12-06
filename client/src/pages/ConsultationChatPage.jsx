@@ -17,9 +17,17 @@ import {
   sendMessage,
   setVirtualCallLink,
   updateConsultationStatus,
-} from '../api/mockData';
+} from '../api/consultations';
 
 const POLL_INTERVAL_MS = 5000;
+
+// Statuses that end a consultation, and the moves a doctor may make from each status.
+const isClosedStatus = (status) => ['COMPLETED', 'CANCELLED', 'CLOSED'].includes(status);
+const NEXT_STATUSES = {
+  OPEN: ['IN_PROGRESS'],
+  IN_PROGRESS: ['PHYSICAL_VISIT_RECOMMENDED', 'COMPLETED'],
+  PHYSICAL_VISIT_RECOMMENDED: ['COMPLETED'],
+};
 
 function StatusBadge({ meta }) {
   return (
@@ -67,7 +75,7 @@ function DoctorPanel({ consultation, onStatusChange, onSetCallLink, onIssuePresc
       <div className="mt-4">
         <p className="text-xs font-medium text-gray-700">Update status</p>
         <div className="mt-2 flex flex-wrap gap-2">
-          {['OPEN', 'IN_REVIEW', 'PHYSICAL_VISIT_RECOMMENDED', 'CLOSED'].map((status) => (
+          {(NEXT_STATUSES[consultation.status] || []).map((status) => (
             <button
               key={status}
               type="button"
@@ -184,7 +192,8 @@ export default function ConsultationChatPage() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { user, hasRole } = useAuth();
+  const { user } = useAuth();
+  const hasRole = (role) => user?.role === role;
 
   const isCreateMode = !id;
   const departmentId = searchParams.get('department');
@@ -197,6 +206,7 @@ export default function ConsultationChatPage() {
   const [isSending, setIsSending] = useState(false);
   const [isPaying, setIsPaying] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   const pollTimerRef = useRef(null);
 
@@ -232,7 +242,7 @@ export default function ConsultationChatPage() {
   /* ---------------------------------- Polling --------------------------------- */
 
   useEffect(() => {
-    if (!consultation || consultation.status === 'CLOSED' || isCreateMode) return;
+    if (!consultation || isClosedStatus(consultation.status) || isCreateMode) return;
 
     const poll = async () => {
       try {
@@ -261,7 +271,14 @@ export default function ConsultationChatPage() {
 
   const handleCreateConsultation = async (e) => {
     e.preventDefault();
-    if (!departmentId || !initialSymptoms.trim()) return;
+    if (!departmentId) {
+      setError('Please choose a department from the home page first.');
+      return;
+    }
+    if (initialSymptoms.trim().length < 10) {
+      setError('Please describe your symptoms in a little more detail (at least 10 characters).');
+      return;
+    }
 
     setIsLoading(true);
     setError('');
@@ -314,6 +331,9 @@ export default function ConsultationChatPage() {
     setError('');
     try {
       const { data } = await payConsultation(consultation.id);
+      if (data.consultation?.paymentStatus !== 'PAID') {
+        setNotice('Payment started. This page updates as soon as the hospital receives confirmation.');
+      }
       setConsultation(data.consultation);
     } catch (err) {
       setError(err?.message || 'Payment failed. Please try again.');
@@ -443,7 +463,7 @@ export default function ConsultationChatPage() {
 
   /* ------------------------------ View mode UI ------------------------------ */
 
-  const isClosed = consultation.status === 'CLOSED';
+  const isClosed = isClosedStatus(consultation.status);
   const paymentPending = consultation.paymentStatus === 'PENDING' || consultation.paymentStatus === 'FAILED';
   const canSendMessages = !isClosed && !paymentPending;
   const isDoctor = hasRole('DOCTOR');
@@ -481,6 +501,15 @@ export default function ConsultationChatPage() {
               onClick={() => setError('')}
               className="ml-2 font-medium underline"
             >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {notice && (
+          <div className="mb-4 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900" role="status">
+            {notice}
+            <button type="button" onClick={() => setNotice('')} className="ml-2 font-medium underline">
               Dismiss
             </button>
           </div>
