@@ -42,4 +42,13 @@ export class PaymentsController {
   status(@Param('id', ParseIntPipe) id: number, @Request() req) {
     return this.service.getStatus(id, req.user);
   }
+
+  // DEMO ONLY: disabled unless ALLOW_PAYMENT_SIMULATION=true on the server.
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(Role.PATIENT)
+  @Post(':id/simulate')
+  @HttpCode(200)
+  simulate(@Param('id', ParseIntPipe) id: number, @Request() req) {
+    return this.service.simulatePaid(id, req.user);
+  }
 }
