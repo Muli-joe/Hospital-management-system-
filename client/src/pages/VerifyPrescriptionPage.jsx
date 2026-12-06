@@ -75,7 +75,7 @@ export default function VerifyPrescriptionPage() {
       {status === 'valid' && (
         <section role="status" className="rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-emerald-900">
           <p className="text-lg font-bold">✔ Valid prescription</p>
-          <p className="text-sm">This prescription was issued by Online Hospital and has not been altered.</p>
+          <p className="text-sm">This prescription was issued by MedConnect and has not been altered.</p>
           <dl className="mt-3 space-y-1 text-sm">
             {data.doctorName && <div><dt className="inline font-semibold">Issued by: </dt><dd className="inline">{data.doctorName}</dd></div>}
             {data.doctor?.name && <div><dt className="inline font-semibold">Issued by: </dt><dd className="inline">{data.doctor.name}</dd></div>}

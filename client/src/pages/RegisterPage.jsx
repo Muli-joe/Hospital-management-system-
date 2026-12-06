@@ -69,7 +69,7 @@ export default function RegisterPage() {
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
             </svg>
           </div>
-          <span className="text-xl font-bold text-gray-900">Online Hospital</span>
+          <span className="text-xl font-bold text-gray-900">MedConnect</span>
         </div>
 
         <div className="mb-8">
