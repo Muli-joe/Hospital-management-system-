@@ -54,6 +54,15 @@ function DoctorPanel({ consultation, onStatusChange, onSetCallLink, onIssuePresc
     }
   };
 
+  const handleRemoveLink = async () => {
+    setIsUpdating(true);
+    try {
+      await onSetCallLink(null);
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
   const handleSetCallLink = async (e) => {
     e.preventDefault();
     setIsUpdating(true);
@@ -117,6 +126,22 @@ function DoctorPanel({ consultation, onStatusChange, onSetCallLink, onIssuePresc
           </button>
         </div>
       </form>
+
+      <p className="mt-1 text-xs text-gray-700">
+        {consultation.status === 'IN_PROGRESS'
+          ? 'The link must start with https:// and is shown to the patient as a join button.'
+          : 'A call link can only be added while the consultation is in progress.'}
+      </p>
+      {consultation.virtualCallLink && (
+        <button
+          type="button"
+          onClick={handleRemoveLink}
+          disabled={isUpdating}
+          className="mt-2 rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500 disabled:opacity-50"
+        >
+          Remove call link
+        </button>
+      )}
 
       {/* Issue prescription */}
       <div className="mt-4">
@@ -533,6 +558,7 @@ export default function ConsultationChatPage() {
             <VirtualCallBanner
               virtualCallLink={consultation.virtualCallLink}
               doctorName={consultation.doctorName}
+              status={consultation.status}
             />
           </div>
         )}
@@ -553,6 +579,7 @@ export default function ConsultationChatPage() {
           <ChatThread
             messages={messages}
             consultationStatus={consultation.status}
+            consultationId={consultation.id}
             currentUserId={user.id}
             isLoading={false}
           />
