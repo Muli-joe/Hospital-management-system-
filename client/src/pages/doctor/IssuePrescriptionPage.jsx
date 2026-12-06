@@ -1,104 +1,468 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { formatDateTime } from '../../utils/domain';
-import { getConsultation, issuePrescription } from '../../api/mockData';
+import { formatDateTime, isActiveConsultation, paymentMeta } from '../../utils/domain';
+import { getConsultation, getDoctorQueue, getMyPrescriptions, issuePrescription } from '../../api/consultations';
 
-function MedicationRow({ medication, index, onChange, onRemove, canRemove }) {
+const LIMITS = { medication: 200, dosage: 100, instructions: 1000 };
+const EMPTY = { medication: '', dosage: '', instructions: '' };
+
+function validate(values) {
+  const errors = {};
+  const medication = values.medication.trim();
+  const dosage = values.dosage.trim();
+  if (!medication) errors.medication = 'Enter the medication name.';
+  else if (medication.length > LIMITS.medication) errors.medication = `Keep this under ${LIMITS.medication} characters.`;
+  if (!dosage) errors.dosage = 'Enter the dosage, for example "500mg, 3 times a day".';
+  else if (dosage.length > LIMITS.dosage) errors.dosage = `Keep this under ${LIMITS.dosage} characters.`;
+  if (values.instructions.length > LIMITS.instructions) {
+    errors.instructions = `Keep this under ${LIMITS.instructions} characters.`;
+  }
+  return errors;
+}
+
+function MessagePanel({ title, text, to, linkLabel }) {
   return (
-    <div className="grid grid-cols-1 gap-3 rounded-lg border border-gray-200 bg-white p-4 sm:grid-cols-12">
-      <div className="sm:col-span-4">
-        <label className="block text-xs font-medium text-gray-700">Medication name</label>
-        <input
-          type="text"
-          value={medication.name}
-          onChange={(e) => onChange(index, 'name', e.target.value)}
-          placeholder="e.g. Amoxicillin 500mg"
-          className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          required
-        />
-      </div>
-      <div className="sm:col-span-3">
-        <label className="block text-xs font-medium text-gray-700">Dosage</label>
-        <input
-          type="text"
-          value={medication.dosage}
-          onChange={(e) => onChange(index, 'dosage', e.target.value)}
-          placeholder="e.g. 1 capsule 3x daily"
-          className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-          required
-        />
-      </div>
-      <div className="sm:col-span-4">
-        <label className="block text-xs font-medium text-gray-700">Instructions</label>
-        <input
-          type="text"
-          value={medication.instructions}
-          onChange={(e) => onChange(index, 'instructions', e.target.value)}
-          placeholder="e.g. Take after meals"
-          className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-        />
-      </div>
-      <div className="flex items-end sm:col-span-1">
-        {canRemove && (
-          <button
-            type="button"
-            onClick={() => onRemove(index)}
-            className="rounded-md border border-red-300 bg-white px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
-            aria-label="Remove medication"
+    <div className="flex min-h-[60vh] items-center justify-center bg-gray-50 p-6">
+      <div role="alert" className="w-full max-w-md rounded-lg bg-white p-8 text-center shadow-sm">
+        <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
+        {text && <p className="mt-2 text-sm text-gray-700">{text}</p>}
+        {to && (
+          <Link
+            to={to}
+            className="mt-6 inline-block rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
           >
-            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
+            {linkLabel}
+          </Link>
         )}
       </div>
     </div>
   );
 }
 
-function ConfirmDialog({ isOpen, onCancel, onConfirm, isSubmitting, medications }) {
-  if (!isOpen) return null;
+function ConfirmDialog({ values, isSubmitting, onCancel, onConfirm }) {
+  useEffect(() => {
+    const onKey = (e) => e.key === 'Escape' && !isSubmitting && onCancel();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isSubmitting, onCancel]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-lg rounded-lg bg-white p-6 shadow-xl">
-        <h2 className="text-lg font-semibold text-gray-900">Confirm prescription issuance</h2>
-        <p className="mt-2 text-sm text-gray-600">
-          This action is <strong>irreversible</strong>. Once issued, the prescription cannot be edited or deleted.
-          Please review the details below.
+      <div role="dialog" aria-modal="true" aria-labelledby="confirm-title" className="w-full max-w-lg rounded-lg bg-white p-6 shadow-xl">
+        <h2 id="confirm-title" className="text-lg font-semibold text-gray-900">
+          Confirm prescription
+        </h2>
+        <p className="mt-2 text-sm text-gray-700">
+          This is <strong>irreversible</strong>. Once issued, a prescription cannot be edited or deleted.
         </p>
-
-        <div className="mt-4 rounded-lg border border-gray-200 bg-gray-50 p-4">
-          <h3 className="text-sm font-semibold text-gray-900">Medications ({medications.length})</h3>
-          <ul className="mt-2 space-y-2">
-            {medications.map((med, index) => (
-              <li key={index} className="text-sm text-gray-700">
-                <strong>{med.name}</strong> — {med.dosage}
-                {med.instructions && <span className="text-gray-500"> · {med.instructions}</span>}
-              </li>
-            ))}
-          </ul>
-        </div>
-
+        <dl className="mt-4 space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm">
+          <div>
+            <dt className="text-xs font-medium uppercase text-gray-600">Medication</dt>
+            <dd className="text-gray-900">{values.medication.trim()}</dd>
+          </div>
+          <div>
+            <dt className="text-xs font-medium uppercase text-gray-600">Dosage</dt>
+            <dd className="text-gray-900">{values.dosage.trim()}</dd>
+          </div>
+          {values.instructions.trim() && (
+            <div>
+              <dt className="text-xs font-medium uppercase text-gray-600">Instructions</dt>
+              <dd className="whitespace-pre-wrap text-gray-900">{values.instructions.trim()}</dd>
+            </div>
+          )}
+        </dl>
         <div className="mt-6 flex gap-3">
           <button
             type="button"
             onClick={onCancel}
             disabled={isSubmitting}
-            className="flex-1 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+            autoFocus
+            className="flex-1 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
           >
-            Cancel
+            Go back and edit
           </button>
           <button
             type="button"
             onClick={onConfirm}
             disabled={isSubmitting}
-            className="flex-1 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            className="flex-1 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
           >
-            {isSubmitting ? 'Issuing…' : 'Confirm & Issue'}
+            {isSubmitting ? 'Issuing...' : 'Confirm and issue'}
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+// Shown when no consultation is chosen: lists the doctor's own active cases.
+function CasePicker() {
+  const { user } = useAuth();
+  const [cases, setCases] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    getDoctorQueue()
+      .then(({ data }) => {
+        if (!cancelled) setCases(data.filter((c) => c.doctorId === user?.id && isActiveConsultation(c.status)));
+      })
+      .catch((err) => !cancelled && setError(err?.message || 'Could not load your cases.'))
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id]);
+
+  return (
+    <div className="min-h-screen bg-gray-50 py-8">
+      <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
+        <h1 className="text-xl font-bold text-gray-900">Issue a prescription</h1>
+        <p className="mt-1 text-sm text-gray-700">Choose the consultation this prescription is for.</p>
+
+        {loading && <p role="status" className="mt-6 text-sm text-gray-700">Loading your cases...</p>}
+        {error && <p role="alert" className="mt-6 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</p>}
+
+        {!loading && !error && cases.length === 0 && (
+          <div className="mt-6 rounded-lg border border-dashed border-gray-300 bg-white p-10 text-center">
+            <p className="text-sm text-gray-700">You have no active cases yet. Take a case from the queue first.</p>
+            <Link to="/doctor/queue" className="mt-4 inline-block rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
+              Go to the queue
+            </Link>
+          </div>
+        )}
+
+        {!loading && cases.length > 0 && (
+          <ul className="mt-6 space-y-3">
+            {cases.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white p-4">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-gray-900">
+                    {c.patientName || 'Patient'} &middot; {c.departmentName}
+                  </p>
+                  <p className="text-xs text-gray-700">
+                    Ref <span className="font-mono">{c.id}</span> &middot; {paymentMeta(c.paymentStatus).label}
+                  </p>
+                </div>
+                <Link
+                  to={`/doctor/prescriptions?consultation=${c.id}`}
+                  className="rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                >
+                  Select
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function IssueForm({ consultationId, user }) {
+  const [consultation, setConsultation] = useState(null);
+  const [existing, setExisting] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+
+  const [values, setValues] = useState(EMPTY);
+  const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState('');
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [issued, setIssued] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      setLoadError('');
+      try {
+        const { data } = await getConsultation(consultationId);
+        const mine = await getMyPrescriptions()
+          .then((r) => r.data.filter((p) => String(p.consultationId) === String(consultationId)))
+          .catch(() => []);
+        if (!cancelled) {
+          setConsultation(data.consultation);
+          setExisting(mine);
+        }
+      } catch (err) {
+        if (!cancelled) setLoadError(err?.message || 'Could not load this consultation.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [consultationId]);
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center bg-gray-50" role="status">
+        <div className="text-center">
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-blue-600 border-t-transparent" />
+          <p className="mt-4 text-sm text-gray-700">Loading consultation...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError) return <MessagePanel title={loadError} to="/doctor/queue" linkLabel="Back to queue" />;
+
+  if (user?.role !== 'DOCTOR') {
+    return <MessagePanel title="Only doctors can issue prescriptions." to="/" linkLabel="Go home" />;
+  }
+
+  if (consultation.doctorId !== user.id) {
+    return (
+      <MessagePanel
+        title="This case is not assigned to you"
+        text={
+          consultation.doctorId
+            ? 'Only the assigned doctor can issue a prescription for this consultation.'
+            : 'Take this case from the queue first.'
+        }
+        to="/doctor/queue"
+        linkLabel="Back to queue"
+      />
+    );
+  }
+
+  if (consultation.status === 'CANCELLED' || consultation.status === 'CLOSED') {
+    return (
+      <MessagePanel
+        title="This consultation is cancelled"
+        text="You cannot issue a prescription for a cancelled consultation."
+        to="/doctor/queue"
+        linkLabel="Back to queue"
+      />
+    );
+  }
+
+  if (consultation.paymentStatus !== 'PAID') {
+    return (
+      <MessagePanel
+        title="Payment not completed"
+        text="You can issue a prescription once the patient has paid the service fee."
+        to={`/consultations/${consultation.id}`}
+        linkLabel="Back to consultation"
+      />
+    );
+  }
+
+  const setField = (field) => (e) => {
+    setValues((prev) => ({ ...prev, [field]: e.target.value }));
+    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    setSubmitError('');
+    const found = validate(values);
+    setErrors(found);
+    if (Object.keys(found).length === 0) setConfirmOpen(true);
+  };
+
+  const handleConfirm = async () => {
+    setSubmitting(true);
+    setSubmitError('');
+    try {
+      const { data } = await issuePrescription({
+        consultationId: consultation.id,
+        medication: values.medication.trim(),
+        dosage: values.dosage.trim(),
+        instructions: values.instructions.trim(),
+      });
+      setIssued(data.prescription);
+      setExisting((prev) => [
+        ...prev,
+        { id: data.prescription.id, verificationCode: data.prescription.verificationCode, consultationId: consultation.id },
+      ]);
+    } catch (err) {
+      setSubmitError(err?.message || 'Could not issue the prescription.');
+    } finally {
+      setSubmitting(false);
+      setConfirmOpen(false);
+    }
+  };
+
+  const inputClass = (field) =>
+    `mt-1 block w-full rounded-md border px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-1 ${
+      errors[field] ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-gray-300 focus:border-blue-500 focus:ring-blue-500'
+    }`;
+
+  const errorText = (field) =>
+    errors[field] ? (
+      <p id={`${field}-error`} role="alert" className="mt-1 text-sm text-red-700">
+        {errors[field]}
+      </p>
+    ) : null;
+
+  return (
+    <div className="min-h-screen bg-gray-50 py-8">
+      <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
+        <div className="mb-4">
+          <Link to={`/consultations/${consultation.id}`} className="text-sm font-medium text-blue-700 hover:text-blue-800">
+            &larr; Back to consultation
+          </Link>
+        </div>
+
+        <div className="mb-6 rounded-lg border border-gray-200 bg-white p-4">
+          <h1 className="text-xl font-bold text-gray-900">Issue prescription</h1>
+          <p className="mt-1 text-sm text-gray-800">
+            Patient: <strong>{consultation.patientName || 'Unknown'}</strong> &middot; Department:{' '}
+            <strong>{consultation.departmentName}</strong>
+          </p>
+          <p className="mt-1 text-xs text-gray-600">Consultation started {formatDateTime(consultation.createdAt)}</p>
+        </div>
+
+        {/* Already issued for this consultation */}
+        {existing.length > 0 && (
+          <div role="status" className="mb-6 rounded-lg border border-green-300 bg-green-50 p-4 text-sm text-green-900">
+            <p className="font-semibold">
+              {existing.length} prescription{existing.length === 1 ? '' : 's'} already issued for this consultation
+            </p>
+            <ul className="mt-1 space-y-0.5">
+              {existing.map((p) => (
+                <li key={p.id}>
+                  <Link to={`/prescriptions/${p.id}`} className="font-mono underline">
+                    {p.verificationCode}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Success */}
+        {issued ? (
+          <div role="status" className="rounded-lg border-2 border-green-300 bg-green-50 p-6 text-center">
+            <h2 className="text-lg font-semibold text-green-900">Prescription issued</h2>
+            <p className="mt-2 text-sm text-green-900">Verification code</p>
+            <p className="mt-1 font-mono text-2xl font-bold text-green-900">{issued.verificationCode}</p>
+            <p className="mt-2 text-sm text-green-900">The patient can see it on their dashboard and verify it on the public verification page.</p>
+            <div className="mt-5 flex flex-wrap justify-center gap-3">
+              <Link
+                to={`/prescriptions/${issued.id}`}
+                className="rounded-md bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800 focus:outline-none focus:ring-2 focus:ring-green-600 focus:ring-offset-2"
+              >
+                View statement
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setIssued(null);
+                  setValues(EMPTY);
+                }}
+                className="rounded-md border border-green-700 bg-white px-4 py-2 text-sm font-semibold text-green-900 hover:bg-green-100 focus:outline-none focus:ring-2 focus:ring-green-600"
+              >
+                Issue another medication
+              </button>
+              <Link
+                to="/doctor/queue"
+                className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50"
+              >
+                Back to queue
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="mb-6 rounded-lg border-2 border-amber-300 bg-amber-50 p-4">
+              <h3 className="text-sm font-semibold text-amber-900">Irreversible action</h3>
+              <p className="mt-1 text-sm text-amber-900">
+                Once issued, a prescription cannot be edited or deleted. Each prescription covers one medication and gets its own verification code.
+              </p>
+            </div>
+
+            {submitError && (
+              <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+                {submitError}
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} noValidate className="space-y-5 rounded-lg border border-gray-200 bg-white p-5">
+              <div>
+                <label htmlFor="medication" className="block text-sm font-medium text-gray-800">
+                  Medication name
+                </label>
+                <input
+                  id="medication"
+                  type="text"
+                  value={values.medication}
+                  onChange={setField('medication')}
+                  placeholder="e.g. Amoxicillin 500mg"
+                  aria-invalid={errors.medication ? 'true' : 'false'}
+                  aria-describedby={errors.medication ? 'medication-error' : undefined}
+                  className={inputClass('medication')}
+                />
+                {errorText('medication')}
+              </div>
+
+              <div>
+                <label htmlFor="dosage" className="block text-sm font-medium text-gray-800">
+                  Dosage
+                </label>
+                <input
+                  id="dosage"
+                  type="text"
+                  value={values.dosage}
+                  onChange={setField('dosage')}
+                  placeholder="e.g. 1 capsule, 3 times a day for 5 days"
+                  aria-invalid={errors.dosage ? 'true' : 'false'}
+                  aria-describedby={errors.dosage ? 'dosage-error' : undefined}
+                  className={inputClass('dosage')}
+                />
+                {errorText('dosage')}
+              </div>
+
+              <div>
+                <label htmlFor="instructions" className="block text-sm font-medium text-gray-800">
+                  Instructions (optional)
+                </label>
+                <textarea
+                  id="instructions"
+                  rows={3}
+                  value={values.instructions}
+                  onChange={setField('instructions')}
+                  placeholder="e.g. Take after meals. Return for review in 7 days."
+                  aria-invalid={errors.instructions ? 'true' : 'false'}
+                  aria-describedby={errors.instructions ? 'instructions-error' : undefined}
+                  className={inputClass('instructions')}
+                />
+                <p className="mt-1 text-xs text-gray-600">{values.instructions.length}/{LIMITS.instructions}</p>
+                {errorText('instructions')}
+              </div>
+
+              <div className="flex gap-3">
+                <Link
+                  to={`/consultations/${consultation.id}`}
+                  className="flex-1 rounded-md border border-gray-300 bg-white px-4 py-2 text-center text-sm font-medium text-gray-800 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  Cancel
+                </Link>
+                <button
+                  type="submit"
+                  className="flex-1 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                >
+                  Review and issue
+                </button>
+              </div>
+            </form>
+          </>
+        )}
+
+        {confirmOpen && (
+          <ConfirmDialog
+            values={values}
+            isSubmitting={submitting}
+            onCancel={() => setConfirmOpen(false)}
+            onConfirm={handleConfirm}
+          />
+        )}
       </div>
     </div>
   );
@@ -106,321 +470,9 @@ function ConfirmDialog({ isOpen, onCancel, onConfirm, isSubmitting, medications 
 
 export default function IssuePrescriptionPage() {
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
-  const { hasRole } = useAuth();
-
+  const { user } = useAuth();
   const consultationId = searchParams.get('consultation');
 
-  const [consultation, setConsultation] = useState(null);
-  const [existingPrescription, setExistingPrescription] = useState(null);
-  const [medications, setMedications] = useState([{ name: '', dosage: '', instructions: '' }]);
-  const [notes, setNotes] = useState('');
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showConfirmDialog, setShowConfirmDialog] = useState(false);
-  const [error, setError] = useState('');
-
-  // Load consultation
-  useEffect(() => {
-    if (!consultationId) {
-      setError('No consultation specified.');
-      setIsLoading(false);
-      return;
-    }
-
-    const loadConsultation = async () => {
-      setIsLoading(true);
-      setError('');
-      try {
-        const { data } = await getConsultation(consultationId);
-        if (!data.consultation) {
-          setError('Consultation not found.');
-          return;
-        }
-        setConsultation(data.consultation);
-
-        // Check if prescription already exists
-        if (data.consultation.prescriptionId) {
-          // Fetch the existing prescription
-          const { data: prescriptionData } = await import('../../api/mockData').then((m) =>
-            m.getPrescription(data.consultation.prescriptionId)
-          );
-          setExistingPrescription(prescriptionData.prescription);
-        }
-      } catch (err) {
-        setError(err?.message || 'Could not load consultation.');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    loadConsultation();
-  }, [consultationId]);
-
-  // Role check
-  useEffect(() => {
-    if (!isLoading && !hasRole('DOCTOR')) {
-      setError('Only doctors can issue prescriptions.');
-    }
-  }, [isLoading, hasRole]);
-
-  const handleMedicationChange = (index, field, value) => {
-    setMedications((prev) => {
-      const updated = [...prev];
-      updated[index] = { ...updated[index], [field]: value };
-      return updated;
-    });
-  };
-
-  const handleRemoveMedication = (index) => {
-    setMedications((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  const handleAddMedication = () => {
-    setMedications((prev) => [...prev, { name: '', dosage: '', instructions: '' }]);
-  };
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    setShowConfirmDialog(true);
-  };
-
-  const handleConfirmIssue = useCallback(async () => {
-    if (!consultation) return;
-
-    setIsSubmitting(true);
-    setError('');
-    try {
-      const { data } = await issuePrescription(consultation.id, {
-        medications,
-        notes,
-      });
-      navigate(`/prescriptions/${data.prescription.id}`, { replace: true });
-    } catch (err) {
-      setError(err?.message || 'Could not issue prescription.');
-      setShowConfirmDialog(false);
-    } finally {
-      setIsSubmitting(false);
-    }
-  }, [consultation, medications, notes, navigate]);
-
-  // Loading state
-  if (isLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50">
-        <div className="text-center">
-          <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-blue-600 border-t-transparent"></div>
-          <p className="mt-4 text-sm text-gray-600">Loading consultation…</p>
-        </div>
-      </div>
-    );
-  }
-
-  // Error state
-  if (error) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50 p-6">
-        <div className="w-full max-w-md rounded-lg bg-white p-8 text-center shadow-sm">
-          <svg className="mx-auto h-12 w-12 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <h2 className="mt-4 text-lg font-semibold text-gray-900">{error}</h2>
-          <Link
-            to="/doctor/queue"
-            className="mt-6 inline-block rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-          >
-            Back to queue
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  // Existing prescription
-  if (existingPrescription) {
-    return (
-      <div className="min-h-screen bg-gray-50 py-8">
-        <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
-          <div className="rounded-lg border-2 border-green-300 bg-green-50 p-6 text-center">
-            <svg className="mx-auto h-12 w-12 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <h2 className="mt-4 text-lg font-semibold text-green-900">Prescription already issued</h2>
-            <p className="mt-2 text-sm text-green-800">
-              A prescription has already been issued for this consultation. You can view it below.
-            </p>
-            <Link
-              to={`/prescriptions/${existingPrescription.id}`}
-              className="mt-4 inline-block rounded-md bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700"
-            >
-              View prescription
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // Consultation not ready for prescription
-  if (consultation.paymentStatus !== 'PAID') {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50 p-6">
-        <div className="w-full max-w-md rounded-lg bg-white p-8 text-center shadow-sm">
-          <svg className="mx-auto h-12 w-12 text-amber-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <h2 className="mt-4 text-lg font-semibold text-gray-900">Payment not completed</h2>
-          <p className="mt-2 text-sm text-gray-600">
-            You cannot issue a prescription until the patient has paid the service fee.
-          </p>
-          <Link
-            to={`/consultations/${consultation.id}`}
-            className="mt-6 inline-block rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-          >
-            Back to consultation
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  if (consultation.status === 'CLOSED') {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50 p-6">
-        <div className="w-full max-w-md rounded-lg bg-white p-8 text-center shadow-sm">
-          <svg className="mx-auto h-12 w-12 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <h2 className="mt-4 text-lg font-semibold text-gray-900">Consultation closed</h2>
-          <p className="mt-2 text-sm text-gray-600">
-            You cannot issue a prescription for a closed consultation.
-          </p>
-          <Link
-            to="/doctor/queue"
-            className="mt-6 inline-block rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-          >
-            Back to queue
-          </Link>
-        </div>
-      </div>
-    );
-  }
-
-  // Form
-  return (
-    <div className="min-h-screen bg-gray-50 py-8">
-      <div className="mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
-        {/* Back link */}
-        <div className="mb-4">
-          <Link to={`/consultations/${consultation.id}`} className="text-sm font-medium text-blue-600 hover:text-blue-700">
-            ← Back to consultation
-          </Link>
-        </div>
-
-        {/* Header */}
-        <div className="mb-6 rounded-lg border border-gray-200 bg-white p-4">
-          <h1 className="text-xl font-bold text-gray-900">Issue prescription</h1>
-          <p className="mt-1 text-sm text-gray-600">
-            Patient: <strong>{consultation.patientName || 'Unknown'}</strong> · Department:{' '}
-            <strong>{consultation.departmentName}</strong>
-          </p>
-          <p className="mt-1 text-xs text-gray-500">
-            Consultation started {formatDateTime(consultation.createdAt)}
-          </p>
-        </div>
-
-        {/* Warning */}
-        <div className="mb-6 rounded-lg border-2 border-amber-300 bg-amber-50 p-4">
-          <div className="flex items-start gap-3">
-            <svg className="mt-0.5 h-5 w-5 flex-shrink-0 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-            </svg>
-            <div>
-              <h3 className="text-sm font-semibold text-amber-900">Irreversible action</h3>
-              <p className="mt-1 text-sm text-amber-800">
-                Once issued, this prescription cannot be edited or deleted. Please review all details carefully before submitting.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Medications */}
-          <div>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-gray-900">Medications</h2>
-              <button
-                type="button"
-                onClick={handleAddMedication}
-                className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
-              >
-                + Add medication
-              </button>
-            </div>
-            <div className="space-y-3">
-              {medications.map((medication, index) => (
-                <MedicationRow
-                  key={index}
-                  medication={medication}
-                  index={index}
-                  onChange={handleMedicationChange}
-                  onRemove={handleRemoveMedication}
-                  canRemove={medications.length > 1}
-                />
-              ))}
-            </div>
-          </div>
-
-          {/* Notes */}
-          <div>
-            <label htmlFor="notes" className="block text-sm font-medium text-gray-700">
-              Additional notes (optional)
-            </label>
-            <textarea
-              id="notes"
-              rows={3}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="e.g. Return for follow-up in 7 days"
-              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            />
-          </div>
-
-          {/* Error */}
-          {error && (
-            <div className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-              {error}
-            </div>
-          )}
-
-          {/* Submit */}
-          <div className="flex gap-3">
-            <Link
-              to={`/consultations/${consultation.id}`}
-              className="flex-1 rounded-md border border-gray-300 bg-white px-4 py-2 text-center text-sm font-medium text-gray-700 hover:bg-gray-50"
-            >
-              Cancel
-            </Link>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="flex-1 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-              {isSubmitting ? 'Issuing…' : 'Issue prescription'}
-            </button>
-          </div>
-        </form>
-
-        {/* Confirmation dialog */}
-        <ConfirmDialog
-          isOpen={showConfirmDialog}
-          onCancel={() => setShowConfirmDialog(false)}
-          onConfirm={handleConfirmIssue}
-          isSubmitting={isSubmitting}
-          medications={medications.filter((m) => m.name.trim())}
-        />
-      </div>
-    </div>
-  );
+  if (!consultationId) return <CasePicker />;
+  return <IssueForm key={consultationId} consultationId={consultationId} user={user} />;
 }
