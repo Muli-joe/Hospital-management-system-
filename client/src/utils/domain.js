@@ -1,27 +1,30 @@
 /**
  * Domain constants + formatting helpers.
- * Keep all status labels/colors here so patient, doctor, and admin views stay consistent.
+ * Status LABELS and HINTS live here. Status COLORS live in StatusBadge.jsx.
  */
 
 export const CONSULTATION_STATUS = {
+  IN_PROGRESS: { label: 'In progress', hint: 'Your doctor is reviewing your case.' },
+  COMPLETED: { label: 'Completed', hint: 'This consultation is complete.' },
+  CANCELLED: { label: 'Cancelled', hint: 'This consultation was cancelled.' },
   OPEN: {
     label: 'Open',
-    badge: 'border-blue-200 bg-blue-50 text-blue-700',
     hint: 'Waiting for a doctor to pick up your consultation.',
   },
   IN_REVIEW: {
     label: 'In review',
-    badge: 'border-indigo-200 bg-indigo-50 text-indigo-700',
     hint: 'A doctor is reviewing your symptoms.',
   },
   PHYSICAL_VISIT_RECOMMENDED: {
     label: 'Physical visit recommended',
-    badge: 'border-amber-300 bg-amber-50 text-amber-800',
+    hint: 'The doctor advises an in-person hospital visit for examination.',
+  },
+  PHYSICAL_VISIT: {
+    label: 'Physical visit recommended',
     hint: 'The doctor advises an in-person hospital visit for examination.',
   },
   CLOSED: {
     label: 'Closed',
-    badge: 'border-gray-200 bg-gray-100 text-gray-600',
     hint: 'This consultation has been closed.',
   },
 };
@@ -29,29 +32,68 @@ export const CONSULTATION_STATUS = {
 export const PAYMENT_STATUS = {
   PENDING: {
     label: 'Payment pending',
-    badge: 'border-amber-300 bg-amber-50 text-amber-800',
+    hint: 'Payment is required before the doctor can review your case.',
   },
   PAID: {
     label: 'Paid',
-    badge: 'border-green-200 bg-green-50 text-green-700',
+    hint: 'Payment confirmed. Your doctor can now review your case.',
   },
   FAILED: {
     label: 'Payment failed',
-    badge: 'border-red-200 bg-red-50 text-red-700',
+    hint: 'Your payment could not be processed. Please retry.',
   },
+};
+
+export const PRESCRIPTION_STATUS = {
+  VERIFIED: {
+    label: 'Verified',
+    hint: 'This prescription has been verified by the hospital.',
+  },
+  REVOKED: {
+    label: 'Revoked',
+    hint: 'This prescription has been revoked and is no longer valid.',
+  },
+};
+
+export const DOCTOR_STATUS = {
+  ACTIVE: {
+    label: 'Active',
+    hint: 'Doctor is currently available for consultations.',
+  },
+  INACTIVE: {
+    label: 'Inactive',
+    hint: 'Doctor is not currently available.',
+  },
+};
+
+const BADGE = {
+  OPEN: 'border-sky-200 bg-sky-50 text-sky-700',
+  IN_REVIEW: 'border-blue-200 bg-blue-50 text-blue-700',
+  IN_PROGRESS: 'border-blue-200 bg-blue-50 text-blue-700',
+  PHYSICAL_VISIT_RECOMMENDED: 'border-amber-200 bg-amber-50 text-amber-800',
+  PHYSICAL_VISIT: 'border-amber-200 bg-amber-50 text-amber-800',
+  COMPLETED: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+  CANCELLED: 'border-slate-200 bg-slate-100 text-slate-600',
+  CLOSED: 'border-slate-200 bg-slate-100 text-slate-600',
+  PENDING: 'border-amber-200 bg-amber-50 text-amber-800',
+  PAID: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+  FAILED: 'border-rose-200 bg-rose-50 text-rose-700',
+  UNKNOWN: 'border-slate-200 bg-slate-100 text-slate-600',
 };
 
 const UNKNOWN_STATUS = {
   label: 'Unknown',
-  badge: 'border-gray-200 bg-gray-100 text-gray-600',
   hint: '',
 };
 
-export const consultationMeta = (status) => CONSULTATION_STATUS[status] || UNKNOWN_STATUS;
-export const paymentMeta = (status) => PAYMENT_STATUS[status] || UNKNOWN_STATUS;
+export const consultationMeta = (status) => ({ ...(CONSULTATION_STATUS[status] || UNKNOWN_STATUS), badge: BADGE[status] || BADGE.UNKNOWN });
+export const paymentMeta = (status) => ({ ...(PAYMENT_STATUS[status] || UNKNOWN_STATUS), badge: BADGE[status] || BADGE.UNKNOWN });
+export const prescriptionMeta = (status) => PRESCRIPTION_STATUS[status] || UNKNOWN_STATUS;
+export const doctorMeta = (status) => DOCTOR_STATUS[status] || UNKNOWN_STATUS;
 
-export const isEscalated = (status) => status === 'PHYSICAL_VISIT_RECOMMENDED';
-export const isActiveConsultation = (status) => status !== 'CLOSED';
+export const isEscalated = (status) =>
+  status === 'PHYSICAL_VISIT_RECOMMENDED' || status === 'PHYSICAL_VISIT';
+export const isActiveConsultation = (status) => !['COMPLETED', 'CANCELLED', 'CLOSED'].includes(status);
 
 /** Tolerates raw arrays, { data: [] }, or { departments: [] } / { consultations: [] } etc. */
 export const asList = (payload, key) => {

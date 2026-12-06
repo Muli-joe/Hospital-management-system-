@@ -33,7 +33,7 @@ export default function VerifiedPrescriptionCard({ prescription }) {
   return (
     <article id="prescription-print" className="mx-auto max-w-md overflow-hidden rounded-lg border bg-white shadow">
       <header className="bg-emerald-700 px-5 py-4 text-white">
-        <p className="text-xs uppercase tracking-widest text-emerald-100">Online Hospital</p>
+        <p className="text-xs uppercase tracking-widest text-emerald-100">MedConnect</p>
         <h2 className="text-xl font-bold">Prescription</h2>
         <span className="mt-2 inline-block rounded bg-white/20 px-2 py-0.5 text-xs font-semibold">✔ VERIFIED</span>
       </header>

@@ -1,33 +1,31 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useAuth } from '../../context/AuthContext';
-import { getAdminDoctors, updateDoctorStatus } from '../../api/mockData';
-import { asList, formatDate } from '../../utils/domain';
+import { getAdminDepartments, getAdminDoctors, setDoctorDepartment, setDoctorVerified } from '../../api/admin';
+import { formatDate } from '../../utils/domain';
 
-function StatusBadge({ status }) {
-  const config = {
-    ACTIVE: { bg: 'bg-green-50', text: 'text-green-700', border: 'border-green-200', label: 'Active' },
-    INACTIVE: { bg: 'bg-gray-100', text: 'text-gray-600', border: 'border-gray-200', label: 'Inactive' },
-  };
-  const { bg, text, border, label } = config[status] || config.INACTIVE;
-  return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold ${bg} ${text} ${border}`}>
-      {label}
+const TABS = [
+  { key: 'all', label: 'All' },
+  { key: 'pending', label: 'Pending approval' },
+  { key: 'verified', label: 'Verified' },
+];
+
+function VerifiedBadge({ verified }) {
+  return verified ? (
+    <span className="inline-flex items-center rounded-full border border-green-200 bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-800">
+      Verified
+    </span>
+  ) : (
+    <span className="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900">
+      Pending approval
     </span>
   );
 }
 
-function ListSkeleton({ rows = 5 }) {
+function ListSkeleton({ rows = 4 }) {
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" role="status" aria-label="Loading doctors">
       {Array.from({ length: rows }).map((_, i) => (
         <div key={i} className="animate-pulse rounded-lg border border-gray-200 bg-white p-4">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex-1 space-y-2">
-              <div className="h-4 w-1/3 rounded bg-gray-200" />
-              <div className="h-3 w-1/2 rounded bg-gray-100" />
-            </div>
-            <div className="h-8 w-24 rounded bg-gray-200" />
-          </div>
+          <div className="h-12 rounded bg-gray-100" />
         </div>
       ))}
     </div>
@@ -35,179 +33,286 @@ function ListSkeleton({ rows = 5 }) {
 }
 
 export default function AdminDoctorsPage() {
-  const { user } = useAuth();
-
   const [doctors, setDoctors] = useState([]);
-  const [notice, setNotice] = useState(null);
+  const [departments, setDepartments] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
-  const [updatingId, setUpdatingId] = useState(null);
+  const [departmentsError, setDepartmentsError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [tab, setTab] = useState('all');
+  const [busyId, setBusyId] = useState(null);
+  const [confirmRevokeId, setConfirmRevokeId] = useState(null);
 
-  const loadDoctors = useCallback(async () => {
+  const load = useCallback(async () => {
     setIsLoading(true);
     setError('');
-    setNotice(null);
-    try {
-      const { data, notice: fallbackNotice } = await getAdminDoctors();
-      setDoctors(asList(data, 'doctors'));
-      setNotice(fallbackNotice);
-    } catch (err) {
-      setError(err?.message || 'Could not load doctors.');
+    setDepartmentsError('');
+    setActionError('');
+    // Independent failures: a broken departments list must not hide the doctors.
+    const [doctorsResult, departmentsResult] = await Promise.allSettled([getAdminDoctors(), getAdminDepartments()]);
+
+    if (doctorsResult.status === 'fulfilled') {
+      setDoctors(doctorsResult.value.data);
+    } else {
       setDoctors([]);
-    } finally {
-      setIsLoading(false);
+      setError(doctorsResult.reason?.message || 'Could not load doctors.');
     }
+    if (departmentsResult.status === 'fulfilled') {
+      setDepartments(departmentsResult.value.data);
+    } else {
+      setDepartments([]);
+      setDepartmentsError(departmentsResult.reason?.message || 'Could not load departments.');
+    }
+    setIsLoading(false);
   }, []);
 
   useEffect(() => {
-    loadDoctors();
-  }, [loadDoctors]);
+    load();
+  }, [load]);
 
-  const handleToggleStatus = async (doctor) => {
-    const newStatus = doctor.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
-    setUpdatingId(doctor.id);
+  const replace = (updated) => setDoctors((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+
+  const run = async (doctor, action) => {
+    setBusyId(doctor.id);
+    setActionError('');
     try {
-      await updateDoctorStatus(doctor.id, newStatus);
-      setDoctors((prev) =>
-        prev.map((d) => (d.id === doctor.id ? { ...d, status: newStatus } : d))
-      );
+      const { data } = await action();
+      replace(data);
     } catch (err) {
-      setError(err?.message || 'Could not update doctor status.');
+      setActionError(`${doctor.name}: ${err?.message || 'Could not save the change.'}`);
     } finally {
-      setUpdatingId(null);
+      setBusyId(null);
+      setConfirmRevokeId(null);
     }
   };
 
-  const stats = useMemo(() => {
-    const active = doctors.filter((d) => d.status === 'ACTIVE').length;
-    const inactive = doctors.filter((d) => d.status === 'INACTIVE').length;
-    return { total: doctors.length, active, inactive };
-  }, [doctors]);
+  const handleDepartment = (doctor, value) =>
+    run(doctor, () => setDoctorDepartment(doctor.id, value === '' ? null : Number(value)));
+
+  const handleVerify = (doctor, verified) => run(doctor, () => setDoctorVerified(doctor.id, verified));
+
+  const stats = useMemo(
+    () => ({
+      total: doctors.length,
+      pending: doctors.filter((d) => !d.verified).length,
+      verified: doctors.filter((d) => d.verified).length,
+    }),
+    [doctors],
+  );
+
+  const visible = useMemo(() => {
+    if (tab === 'pending') return doctors.filter((d) => !d.verified);
+    if (tab === 'verified') return doctors.filter((d) => d.verified);
+    return doctors;
+  }, [doctors, tab]);
 
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        {/* Header */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Manage doctors</h1>
-            <p className="mt-1 text-sm text-gray-600">
-              View and manage all registered doctors in the system.
+            <p className="mt-1 text-sm text-gray-700">
+              Approve doctor accounts and assign each doctor to a department. Doctors only see cases once they are
+              approved and have a department.
             </p>
           </div>
           <button
             type="button"
-            onClick={loadDoctors}
+            onClick={load}
             disabled={isLoading}
-            className="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 transition-colors hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
           >
-            {isLoading ? 'Refreshing…' : 'Refresh'}
+            {isLoading ? 'Refreshing...' : 'Refresh'}
           </button>
         </div>
 
-        {/* Demo / fallback notice */}
-        {notice && (
-          <div className="mt-5 rounded-md border border-purple-200 bg-purple-50 p-3 text-sm text-purple-800">
-            {notice}
-          </div>
-        )}
-
-        {/* Stats */}
-        <section className="mt-6 grid grid-cols-3 gap-3">
+        <section className="mt-6 grid grid-cols-3 gap-3" aria-label="Doctor summary">
           <div className="rounded-lg border border-gray-200 bg-white p-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Total doctors</p>
-            <p className="mt-2 inline-flex rounded-lg bg-blue-50 px-2 py-1 text-2xl font-bold text-blue-700">
-              {isLoading ? '—' : stats.total}
+            <p className="text-xs font-medium uppercase tracking-wide text-gray-600">Total doctors</p>
+            <p className="mt-2 inline-flex rounded-lg bg-blue-50 px-2 py-1 text-2xl font-bold text-blue-800">
+              {isLoading ? '-' : stats.total}
             </p>
           </div>
           <div className="rounded-lg border border-gray-200 bg-white p-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Active</p>
-            <p className="mt-2 inline-flex rounded-lg bg-green-50 px-2 py-1 text-2xl font-bold text-green-700">
-              {isLoading ? '—' : stats.active}
+            <p className="text-xs font-medium uppercase tracking-wide text-gray-600">Pending approval</p>
+            <p className="mt-2 inline-flex rounded-lg bg-amber-50 px-2 py-1 text-2xl font-bold text-amber-900">
+              {isLoading ? '-' : stats.pending}
             </p>
           </div>
           <div className="rounded-lg border border-gray-200 bg-white p-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Inactive</p>
-            <p className="mt-2 inline-flex rounded-lg bg-gray-100 px-2 py-1 text-2xl font-bold text-gray-700">
-              {isLoading ? '—' : stats.inactive}
+            <p className="text-xs font-medium uppercase tracking-wide text-gray-600">Verified</p>
+            <p className="mt-2 inline-flex rounded-lg bg-green-50 px-2 py-1 text-2xl font-bold text-green-800">
+              {isLoading ? '-' : stats.verified}
             </p>
           </div>
         </section>
 
-        {/* Error */}
-        {error && (
-          <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4">
-            <p className="text-sm font-medium text-red-900">{error}</p>
-            <button
-              type="button"
-              onClick={loadDoctors}
-              className="mt-3 rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100"
-            >
-              Try again
+        {departmentsError && (
+          <div role="alert" className="mt-5 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            Departments could not be loaded, so you can't assign them right now. {departmentsError}
+          </div>
+        )}
+
+        {actionError && (
+          <div role="alert" className="mt-5 flex items-start justify-between gap-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+            <span>{actionError}</span>
+            <button type="button" onClick={() => setActionError('')} className="font-medium underline">
+              Dismiss
             </button>
           </div>
         )}
 
-        {/* Loading */}
-        {isLoading && (
-          <div className="mt-6">
-            <ListSkeleton rows={5} />
-          </div>
-        )}
-
-        {/* Empty */}
-        {!isLoading && !error && doctors.length === 0 && (
-          <div className="mt-6 rounded-lg border border-dashed border-gray-300 bg-white p-10 text-center">
-            <h3 className="text-base font-semibold text-gray-900">No doctors registered</h3>
-            <p className="mt-1 text-sm text-gray-600">
-              Doctors will appear here once they register on the platform.
-            </p>
-          </div>
-        )}
-
-        {/* List */}
-        {!isLoading && !error && doctors.length > 0 && (
-          <ul className="mt-6 space-y-3">
-            {doctors.map((doctor) => (
-              <li
-                key={doctor.id}
-                className="rounded-lg border border-gray-200 bg-white p-4 transition-shadow hover:shadow-sm"
+        <section className="mt-8">
+          <div className="flex gap-2 border-b border-gray-200" role="group" aria-label="Doctor filter">
+            {TABS.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                aria-pressed={tab === t.key}
+                onClick={() => setTab(t.key)}
+                className={`border-b-2 px-4 py-2 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                  tab === t.key ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-700 hover:border-gray-300 hover:text-gray-900'
+                }`}
               >
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="truncate text-sm font-semibold text-gray-900">{doctor.name}</h3>
-                      <StatusBadge status={doctor.status} />
-                    </div>
-                    <p className="mt-1 truncate text-sm text-gray-600">
-                      {doctor.specialization} · {doctor.department}
-                    </p>
-                    <p className="mt-0.5 text-xs text-gray-500">
-                      {doctor.email} · Joined {formatDate(doctor.joinedAt)}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => handleToggleStatus(doctor)}
-                    disabled={updatingId === doctor.id}
-                    className={`flex-shrink-0 rounded-md px-3 py-2 text-sm font-medium transition-colors disabled:opacity-50 ${
-                      doctor.status === 'ACTIVE'
-                        ? 'border border-red-300 bg-white text-red-700 hover:bg-red-50'
-                        : 'border border-green-300 bg-white text-green-700 hover:bg-green-50'
-                    }`}
-                  >
-                    {updatingId === doctor.id
-                      ? 'Updating…'
-                      : doctor.status === 'ACTIVE'
-                      ? 'Deactivate'
-                      : 'Activate'}
-                  </button>
-                </div>
-              </li>
+                {t.label}
+              </button>
             ))}
-          </ul>
-        )}
+          </div>
+
+          {isLoading && (
+            <div className="mt-4">
+              <ListSkeleton rows={4} />
+            </div>
+          )}
+
+          {!isLoading && error && (
+            <div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4">
+              <p className="text-sm font-medium text-red-900">{error}</p>
+              <button
+                type="button"
+                onClick={load}
+                className="mt-3 rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-800 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-500"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
+          {!isLoading && !error && visible.length === 0 && (
+            <div className="mt-4 rounded-lg border border-dashed border-gray-300 bg-white p-10 text-center">
+              <h3 className="text-base font-semibold text-gray-900">
+                {doctors.length === 0 ? 'No doctor accounts yet' : 'No doctors in this view'}
+              </h3>
+              <p className="mt-1 text-sm text-gray-700">
+                {doctors.length === 0
+                  ? 'Doctor accounts appear here once they are created.'
+                  : 'Try another tab.'}
+              </p>
+            </div>
+          )}
+
+          {!isLoading && !error && visible.length > 0 && (
+            <ul className="mt-4 space-y-3">
+              {visible.map((doctor) => {
+                const busy = busyId === doctor.id;
+                const needsDepartment = !doctor.verified && !doctor.departmentId;
+                return (
+                  <li key={doctor.id} className="rounded-lg border border-gray-200 bg-white p-4 transition-shadow hover:shadow-sm">
+                    <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="truncate text-sm font-semibold text-gray-900">{doctor.name}</h3>
+                          <VerifiedBadge verified={doctor.verified} />
+                        </div>
+                        <p className="mt-1 truncate text-sm text-gray-800">
+                          {doctor.specialization || 'No specialty set'} &middot; {doctor.email}
+                        </p>
+                        <p className="mt-0.5 text-xs text-gray-600">Joined {formatDate(doctor.joinedAt)}</p>
+                        {doctor.verified && !doctor.departmentId && (
+                          <p className="mt-1 text-xs font-medium text-amber-900">
+                            Verified but no department: this doctor will not see any cases.
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                        <div>
+                          <label htmlFor={`dept-${doctor.id}`} className="block text-xs font-medium text-gray-800">
+                            Department
+                          </label>
+                          <select
+                            id={`dept-${doctor.id}`}
+                            value={doctor.departmentId ?? ''}
+                            onChange={(e) => handleDepartment(doctor, e.target.value)}
+                            disabled={busy || departments.length === 0}
+                            className="mt-1 block w-full min-w-[12rem] rounded-md border border-gray-300 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:opacity-60"
+                          >
+                            <option value="">No department</option>
+                            {departments.map((d) => (
+                              <option key={d.id} value={d.id}>
+                                {d.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {doctor.verified ? (
+                          confirmRevokeId === doctor.id ? (
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                onClick={() => handleVerify(doctor, false)}
+                                disabled={busy}
+                                className="rounded-md bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800 focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-2 disabled:opacity-60"
+                              >
+                                {busy ? 'Saving...' : 'Confirm revoke'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmRevokeId(null)}
+                                disabled={busy}
+                                className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmRevokeId(doctor.id)}
+                              disabled={busy}
+                              className="rounded-md border border-red-300 bg-white px-3 py-2 text-sm font-medium text-red-800 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500 disabled:opacity-60"
+                            >
+                              Revoke approval
+                            </button>
+                          )
+                        ) : (
+                          <div>
+                            <button
+                              type="button"
+                              onClick={() => handleVerify(doctor, true)}
+                              disabled={busy || needsDepartment}
+                              aria-describedby={needsDepartment ? `hint-${doctor.id}` : undefined}
+                              className="rounded-md bg-green-700 px-3 py-2 text-sm font-semibold text-white hover:bg-green-800 focus:outline-none focus:ring-2 focus:ring-green-600 focus:ring-offset-2 disabled:opacity-50"
+                            >
+                              {busy ? 'Saving...' : 'Approve'}
+                            </button>
+                            {needsDepartment && (
+                              <p id={`hint-${doctor.id}`} className="mt-1 text-xs text-gray-700">
+                                Choose a department first.
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
       </div>
     </div>
   );

@@ -1,8 +1,7 @@
-# Online Hospital System Team Database Setup
+# MediConnect Team Database Setup
 
-This guide explains how the five Online Hospital System developers
-connect to the shared Neon development database and run the backend
-locally.
+This guide explains how the five MediConnect developers connect to the
+shared Neon development database and run the backend locally.
 
 ## 1. Team database accounts
 
@@ -29,6 +28,7 @@ its credentials.
 Install Git, Node.js and npm (using the version specified by the
 project, if any), and Visual Studio Code or another code editor. You
 must also have access to the Online Hospital System GitHub repository.
+must also have access to the MediConnect GitHub repository.
 
 ## 3. Clone the repository
 
@@ -79,6 +79,12 @@ Important:
     configuration.
 -   Keep `.env.test` separate and pointed at your local test database
     (`mediconnect_test`), not Neon.
+Important: - Use your assigned account, such as `mediconnect_dev_3`, not
+another developer's account. - URL-encode special characters in the
+database password. - Keep `.env` local. Never commit it, upload it to
+GitHub, or paste it into chats. - Never use the database owner's
+password in your application configuration. - Keep `.env.test` separate
+and pointed at your local test database (`mediconnect_test`), not Neon.
 
 ## 5. Install dependencies and generate Prisma Client
 
@@ -95,6 +101,9 @@ Use the project's documented commands if its package scripts differ.
 
 Check the migration status of the database configured in your `.env`
 file:
+## 6. Check the database connection
+
+Run:
 
 ``` bash
 npx prisma migrate status
@@ -248,10 +257,10 @@ aligned with the backend URL.
 
 ------------------------------------------------------------------------
 
-**Project:** Online Hospital System\
+**Project:** MediConnect --- Online Hospital Extension\
 **Audience:** Five-person development team\
-**Environment:** Shared Neon development database; local PostgreSQL
-development and test databases
+**Environment:** Shared Neon development database; local PostgreSQL test
+database
 
 If a command or configuration in this guide differs from the current
 repository, follow the repository's current scripts and confirm the

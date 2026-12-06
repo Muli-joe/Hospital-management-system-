@@ -1,71 +1,74 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useAuth } from '../../context/AuthContext';
-import { getAdminPayments } from '../../api/mockData';
-import { asList, formatDateTime, formatKES, paymentMeta } from '../../utils/domain';
+import { useCallback, useEffect, useState } from 'react';
+import StatusBadge from '../../components/StatusBadge';
+import { getAdminMetrics, getAdminPayments } from '../../api/admin';
+import { formatDateTime, formatKES } from '../../utils/domain';
 
-function StatusBadge({ meta }) {
-  return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold ${meta.badge}`}>
-      {meta.label}
-    </span>
-  );
-}
+const STATUS_ORDER = ['OPEN', 'IN_PROGRESS', 'PHYSICAL_VISIT_RECOMMENDED', 'COMPLETED', 'CANCELLED'];
+const STATUS_LABELS = {
+  OPEN: 'Open',
+  IN_PROGRESS: 'In progress',
+  PHYSICAL_VISIT_RECOMMENDED: 'Physical visit recommended',
+  COMPLETED: 'Completed',
+  CANCELLED: 'Cancelled',
+};
+const FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'PAID', label: 'Paid' },
+  { key: 'PENDING', label: 'Pending' },
+  { key: 'FAILED', label: 'Failed' },
+];
 
-function StatCard({ label, value, tone = 'blue' }) {
+function StatCard({ label, value, tone = 'teal' }) {
   const tones = {
-    blue: 'bg-blue-50 text-blue-700',
-    amber: 'bg-amber-50 text-amber-800',
-    green: 'bg-green-50 text-green-700',
-    red: 'bg-red-50 text-red-700',
+    teal: 'bg-teal-50 text-teal-800',
+    emerald: 'bg-emerald-50 text-emerald-800',
+    amber: 'bg-amber-50 text-amber-900',
+    rose: 'bg-rose-50 text-rose-800',
   };
   return (
-    <div className="rounded-lg border border-gray-200 bg-white p-4">
-      <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{label}</p>
+    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <p className="text-xs font-medium uppercase tracking-wide text-slate-600">{label}</p>
       <p className={`mt-2 inline-flex rounded-lg px-2 py-1 text-xl font-bold ${tones[tone]}`}>{value}</p>
     </div>
   );
 }
 
-function ListSkeleton({ rows = 5 }) {
-  return (
-    <div className="space-y-3">
-      {Array.from({ length: rows }).map((_, i) => (
-        <div key={i} className="animate-pulse rounded-lg border border-gray-200 bg-white p-4">
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex-1 space-y-2">
-              <div className="h-4 w-1/3 rounded bg-gray-200" />
-              <div className="h-3 w-1/2 rounded bg-gray-100" />
-            </div>
-            <div className="h-8 w-24 rounded bg-gray-200" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export default function AdminPaymentsPage() {
-  const { user } = useAuth();
+  const [filter, setFilter] = useState('all');
 
   const [payments, setPayments] = useState([]);
-  const [notice, setNotice] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [filter, setFilter] = useState('all'); // 'all' | 'PAID' | 'PENDING' | 'FAILED'
+  const [paymentsLoading, setPaymentsLoading] = useState(true);
+  const [paymentsError, setPaymentsError] = useState('');
+
+  const [metrics, setMetrics] = useState(null);
+  const [metricsLoading, setMetricsLoading] = useState(true);
+  const [metricsError, setMetricsError] = useState('');
 
   const loadPayments = useCallback(async () => {
-    setIsLoading(true);
-    setError('');
-    setNotice(null);
+    setPaymentsLoading(true);
+    setPaymentsError('');
     try {
-      const { data, notice: fallbackNotice } = await getAdminPayments();
-      setPayments(asList(data, 'payments'));
-      setNotice(fallbackNotice);
+      const { data } = await getAdminPayments(filter === 'all' ? undefined : filter);
+      setPayments(data);
     } catch (err) {
-      setError(err?.message || 'Could not load payments.');
       setPayments([]);
+      setPaymentsError(err?.message || 'Could not load payments.');
     } finally {
-      setIsLoading(false);
+      setPaymentsLoading(false);
+    }
+  }, [filter]);
+
+  const loadMetrics = useCallback(async () => {
+    setMetricsLoading(true);
+    setMetricsError('');
+    try {
+      const { data } = await getAdminMetrics();
+      setMetrics(data);
+    } catch (err) {
+      setMetrics(null);
+      setMetricsError(err?.message || 'Could not load the summary.');
+    } finally {
+      setMetricsLoading(false);
     }
   }, []);
 
@@ -73,84 +76,127 @@ export default function AdminPaymentsPage() {
     loadPayments();
   }, [loadPayments]);
 
-  const filteredPayments = useMemo(() => {
-    if (filter === 'all') return payments;
-    return payments.filter((p) => p.status === filter);
-  }, [payments, filter]);
+  useEffect(() => {
+    loadMetrics();
+  }, [loadMetrics]);
 
-  const stats = useMemo(() => {
-    const paid = payments.filter((p) => p.status === 'PAID');
-    const pending = payments.filter((p) => p.status === 'PENDING');
-    const failed = payments.filter((p) => p.status === 'FAILED');
-    const totalRevenue = paid.reduce((sum, p) => sum + (p.amount || 0), 0);
-    return {
-      total: payments.length,
-      paid: paid.length,
-      pending: pending.length,
-      failed: failed.length,
-      totalRevenue,
-    };
-  }, [payments]);
+  const refresh = () => {
+    loadPayments();
+    loadMetrics();
+  };
+
+  const busy = paymentsLoading || metricsLoading;
+  const pay = metrics?.payments;
+  const esc = metrics?.escalations;
+  const dash = (value) => (metricsLoading || !metrics ? '-' : value);
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-slate-50">
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        {/* Header */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">Payment overview</h1>
-            <p className="mt-1 text-sm text-gray-600">
-              Track all consultation payments across the platform.
-            </p>
+            <h1 className="text-2xl font-bold text-blue-900 sm:text-3xl">Payment overview</h1>
+            <p className="mt-1 text-sm text-slate-700">Audit consultation payments and see how many cases need a physical visit.</p>
           </div>
           <button
             type="button"
-            onClick={loadPayments}
-            disabled={isLoading}
-            className="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-60"
+            onClick={refresh}
+            disabled={busy}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-teal-500 disabled:opacity-60"
           >
-            {isLoading ? 'Refreshing…' : 'Refresh'}
+            {busy ? 'Refreshing...' : 'Refresh'}
           </button>
         </div>
 
-        {/* Demo / fallback notice */}
-        {notice && (
-          <div className="mt-5 rounded-md border border-purple-200 bg-purple-50 p-3 text-sm text-purple-800">
-            {notice}
+        {/* Payment totals */}
+        {metricsError && (
+          <div role="alert" className="mt-6 flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-900">
+            <span>{metricsError}</span>
+            <button type="button" onClick={loadMetrics} className="font-medium underline">
+              Try again
+            </button>
           </div>
         )}
 
-        {/* Stats */}
-        <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
-          <StatCard label="Total payments" value={isLoading ? '—' : stats.total} tone="blue" />
-          <StatCard label="Paid" value={isLoading ? '—' : stats.paid} tone="green" />
-          <StatCard label="Pending" value={isLoading ? '—' : stats.pending} tone="amber" />
-          <StatCard label="Failed" value={isLoading ? '—' : stats.failed} tone="red" />
-          <div className="col-span-2 rounded-lg border border-gray-200 bg-white p-4 lg:col-span-1">
-            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Total revenue</p>
-            <p className="mt-2 inline-flex rounded-lg bg-green-50 px-2 py-1 text-xl font-bold text-green-700">
-              {isLoading ? '—' : formatKES(stats.totalRevenue)}
+        <section className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-5" aria-label="Payment totals">
+          <StatCard label="Total payments" value={dash(pay?.totalCount)} tone="teal" />
+          <StatCard label="Paid" value={dash(pay?.byStatus.PAID.count)} tone="emerald" />
+          <StatCard label="Pending" value={dash(pay?.byStatus.PENDING.count)} tone="amber" />
+          <StatCard label="Failed" value={dash(pay?.byStatus.FAILED.count)} tone="rose" />
+          <div className="col-span-2 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-1">
+            <p className="text-xs font-medium uppercase tracking-wide text-slate-600">Revenue (paid)</p>
+            <p className="mt-2 inline-flex rounded-lg bg-emerald-50 px-2 py-1 text-xl font-bold text-emerald-800">
+              {dash(formatKES(pay?.revenue))}
             </p>
           </div>
         </section>
 
-        {/* Filter tabs */}
-        <section className="mt-8">
-          <div className="flex gap-2 border-b border-gray-200">
-            {[
-              { key: 'all', label: 'All' },
-              { key: 'PAID', label: 'Paid' },
-              { key: 'PENDING', label: 'Pending' },
-              { key: 'FAILED', label: 'Failed' },
-            ].map((tab) => (
+        {/* Escalation metrics */}
+        <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="escalation-heading">
+          <h2 id="escalation-heading" className="text-lg font-semibold text-blue-900">
+            Consultations and physical visits
+          </h2>
+          {!metricsLoading && metrics && (
+            <>
+              <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                  <p className="text-xs font-medium uppercase tracking-wide text-amber-900">Physical visit recommended</p>
+                  <p className="mt-2 text-3xl font-bold text-amber-900">{esc.currentlyRecommended}</p>
+                  <p className="mt-1 text-sm text-amber-900">
+                    {esc.ratePercent}% of {metrics.consultations.total} consultation{metrics.consultations.total === 1 ? '' : 's'}
+                  </p>
+                </div>
+
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">Consultations by status</h3>
+                  <dl className="mt-2 space-y-1 text-sm">
+                    {STATUS_ORDER.map((s) => (
+                      <div key={s} className="flex justify-between gap-3">
+                        <dt className="text-slate-800">{STATUS_LABELS[s]}</dt>
+                        <dd className="font-semibold text-slate-900">{metrics.consultations.byStatus[s] ?? 0}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-900">Physical visits by department</h3>
+                  {esc.byDepartment.length === 0 ? (
+                    <p className="mt-2 text-sm text-slate-700">None at the moment.</p>
+                  ) : (
+                    <ul className="mt-2 space-y-1 text-sm">
+                      {esc.byDepartment.map((d) => (
+                        <li key={d.departmentId} className="flex justify-between gap-3">
+                          <span className="text-slate-800">{d.name}</span>
+                          <span className="font-semibold text-slate-900">{d.count}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+              <p className="mt-4 text-xs text-slate-600">
+                Counts cases currently marked "physical visit recommended". A case that is completed afterwards is no longer counted here.
+              </p>
+            </>
+          )}
+          {metricsLoading && <p role="status" className="mt-4 text-sm text-slate-700">Loading summary...</p>}
+        </section>
+
+        {/* Payment list */}
+        <section className="mt-8" aria-labelledby="payments-heading">
+          <h2 id="payments-heading" className="sr-only">
+            Payments
+          </h2>
+          <div className="flex gap-1 border-b border-slate-200" role="group" aria-label="Payment filter">
+            {FILTERS.map((tab) => (
               <button
                 key={tab.key}
                 type="button"
+                aria-pressed={filter === tab.key}
                 onClick={() => setFilter(tab.key)}
-                className={`border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
-                  filter === tab.key
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-gray-600 hover:border-gray-300 hover:text-gray-900'
+                className={`rounded-t-lg border-b-2 px-4 py-2.5 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-teal-500 ${
+                  filter === tab.key ? 'border-teal-600 text-teal-800' : 'border-transparent text-slate-700 hover:border-slate-300 hover:text-slate-900'
                 }`}
               >
                 {tab.label}
@@ -158,70 +204,73 @@ export default function AdminPaymentsPage() {
             ))}
           </div>
 
-          {/* Error */}
-          {error && (
-            <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4">
-              <p className="text-sm font-medium text-red-900">{error}</p>
+          {paymentsLoading && (
+            <div className="mt-4 space-y-3" role="status" aria-label="Loading payments">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="animate-pulse rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <div className="h-12 rounded bg-slate-100" />
+                </div>
+              ))}
+            </div>
+          )}
+
+          {!paymentsLoading && paymentsError && (
+            <div role="alert" className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 p-4">
+              <p className="text-sm font-medium text-rose-900">{paymentsError}</p>
               <button
                 type="button"
                 onClick={loadPayments}
-                className="mt-3 rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100"
+                className="mt-3 rounded-xl border border-rose-300 bg-white px-3 py-1.5 text-sm font-medium text-rose-800 hover:bg-rose-100 focus:outline-none focus:ring-2 focus:ring-rose-500"
               >
                 Try again
               </button>
             </div>
           )}
 
-          {/* Loading */}
-          {isLoading && (
-            <div className="mt-4">
-              <ListSkeleton rows={5} />
-            </div>
-          )}
-
-          {/* Empty */}
-          {!isLoading && !error && filteredPayments.length === 0 && (
-            <div className="mt-4 rounded-lg border border-dashed border-gray-300 bg-white p-10 text-center">
-              <h3 className="text-base font-semibold text-gray-900">
+          {!paymentsLoading && !paymentsError && payments.length === 0 && (
+            <div className="mt-4 rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center shadow-sm">
+              <h3 className="text-base font-semibold text-blue-900">
                 {filter === 'all' ? 'No payments yet' : `No ${filter.toLowerCase()} payments`}
               </h3>
-              <p className="mt-1 text-sm text-gray-600">
+              <p className="mt-1 text-sm text-slate-700">
                 {filter === 'all'
-                  ? 'Payments will appear here once patients start consultations.'
-                  : `There are no ${filter.toLowerCase()} payments at the moment.`}
+                  ? 'Payments appear here once patients start paying for consultations.'
+                  : 'There are no payments with this status at the moment.'}
               </p>
             </div>
           )}
 
-          {/* List */}
-          {!isLoading && !error && filteredPayments.length > 0 && (
-            <ul className="mt-4 space-y-3">
-              {filteredPayments.map((payment) => (
-                <li
-                  key={payment.id}
-                  className="rounded-lg border border-gray-200 bg-white p-4 transition-shadow hover:shadow-sm"
-                >
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="truncate text-sm font-semibold text-gray-900">
-                          {payment.departmentName || 'Consultation'}
-                        </h3>
-                        <StatusBadge meta={paymentMeta(payment.status)} />
+          {!paymentsLoading && !paymentsError && payments.length > 0 && (
+            <>
+              <ul className="mt-4 space-y-3">
+                {payments.map((p) => (
+                  <li key={p.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition-shadow hover:shadow-md sm:p-5">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="truncate text-sm font-semibold text-slate-900">{p.departmentName}</h3>
+                          <StatusBadge status={p.status} />
+                        </div>
+                        <p className="mt-1 truncate text-sm text-slate-800">
+                          Patient: {p.patientName} &middot; Doctor: {p.doctorName || 'Unassigned'}
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-700">
+                          Consultation <span className="font-mono">{p.consultationId}</span> ({STATUS_LABELS[p.consultationStatus] || p.consultationStatus}) &middot;{' '}
+                          {formatDateTime(p.createdAt)}
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-600">
+                          Reference <span className="font-mono">{p.reference}</span>
+                        </p>
                       </div>
-                      <p className="mt-1 truncate text-sm text-gray-600">
-                        Patient: {payment.patientName} · Doctor: {payment.doctorName || 'Unassigned'}
-                      </p>
-                      <p className="mt-0.5 text-xs text-gray-500">
-                        {formatKES(payment.amount)} · Ref{' '}
-                        <span className="font-mono">{payment.consultationId}</span> ·{' '}
-                        {formatDateTime(payment.createdAt)}
-                      </p>
+                      <p className="text-lg font-bold text-slate-900">{formatKES(p.amount)}</p>
                     </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
+                  </li>
+                ))}
+              </ul>
+              {payments.length >= 200 && (
+                <p className="mt-3 text-xs text-slate-600">Showing the latest 200 payments.</p>
+              )}
+            </>
           )}
         </section>
       </div>
