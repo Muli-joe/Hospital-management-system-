@@ -1,48 +1,77 @@
+
 import {
-  Body, Controller, Delete, Get, HttpCode, Param, ParseIntPipe, Patch, Post, UseGuards,
+  Body,
+  Controller,
+  Post,
+  Get,
+  Patch,
+  Delete,
+  UseGuards,
+  Param,
+  ParseIntPipe,
 } from '@nestjs/common';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
-import { Roles } from '../auth/roles.decorator';
-import { RolesGuard } from '../auth/roles.guard';
+
 import { DepartmentsService } from './departments.service';
 import { CreateDepartmentDto } from './dto/create-department.dto';
 import { UpdateDepartmentDto } from './dto/update-department.dto';
 
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
+
 @Controller('departments')
 export class DepartmentsController {
-  constructor(private readonly service: DepartmentsService) {}
+  constructor(
+    private readonly departmentsService: DepartmentsService,
+  ) {}
 
-  // Public: the home page shows departments and fees to visitors who are not logged in.
+  // GET ALL DEPARTMENTS (PUBLIC)
   @Get()
-  findAll() {
-    return this.service.findAll();
+  async getAllDepartments() {
+    return this.departmentsService.getAllDepartments();
   }
 
+  // GET DEPARTMENT BY ID (PUBLIC)
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.service.findOne(id);
+  async getDepartmentById(
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.departmentsService.getDepartmentById(id);
   }
 
-  // Admin only from here down.
+  // CREATE DEPARTMENT (ADMIN ONLY)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
   @Post()
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN')
-  create(@Body() dto: CreateDepartmentDto) {
-    return this.service.create(dto);
+  async createDepartment(
+    @Body() createDepartmentDto: CreateDepartmentDto,
+  ) {
+    return this.departmentsService.createDepartment(
+      createDepartmentDto,
+    );
   }
 
+  // UPDATE DEPARTMENT (ADMIN ONLY)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN')
   @Patch(':id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN')
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateDepartmentDto) {
-    return this.service.update(id, dto);
+  async updateDepartment(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() updateDepartmentDto: UpdateDepartmentDto,
+  ) {
+    return this.departmentsService.updateDepartment(
+      id,
+      updateDepartmentDto,
+    );
   }
 
-  @Delete(':id')
-  @HttpCode(204)
+  // DELETE DEPARTMENT (ADMIN ONLY)
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles('ADMIN')
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.service.remove(id);
+  @Delete(':id')
+  async deleteDepartment(
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.departmentsService.deleteDepartment(id);
   }
 }

@@ -1,8 +1,10 @@
-import { IsOptional, IsString } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
 
 export class SendMessageDto {
-  // TODO: add validated fields
-  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
-  placeholder?: string;
+  @IsNotEmpty()
+  @MaxLength(2000)
+  content: string;
 }

@@ -5,6 +5,8 @@ import {
   Get,
   UseGuards,
   Req,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 
 import { AuthService } from './auth.service';
@@ -23,13 +25,14 @@ export class AuthController {
     return this.authService.register(registerDto);
   }
 
-  @Post('login')
-  async login(@Body() loginDto: LoginDto) {
-    return this.authService.login(
-      loginDto.email,
-      loginDto.password,
-    );
-  }
+@HttpCode(HttpStatus.OK)
+@Post('login')
+async login(@Body() loginDto: LoginDto) {
+  return this.authService.login(
+    loginDto.email,
+    loginDto.password,
+  );
+}
 
   @UseGuards(JwtAuthGuard)
   @Get('me')

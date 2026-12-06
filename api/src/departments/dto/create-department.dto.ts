@@ -1,9 +1,20 @@
-import { IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+
+import {
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  MinLength,
+  MaxLength,
+  IsNumber,
+  Min,
+  Max,
+} from 'class-validator';
 
 export class CreateDepartmentDto {
   @IsString()
+  @IsNotEmpty()
   @MinLength(2)
-  @MaxLength(80)
+  @MaxLength(100)
   name: string;
 
   @IsOptional()
@@ -11,9 +22,8 @@ export class CreateDepartmentDto {
   @MaxLength(500)
   description?: string;
 
-  // Consultation fee. Stored as Decimal(10,2).
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
-  @Max(99999999)
+  @Max(99999999.99)
   fee: number;
 }
