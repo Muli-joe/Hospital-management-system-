@@ -17,9 +17,17 @@ import {
   sendMessage,
   setVirtualCallLink,
   updateConsultationStatus,
-} from '../api/mockData';
+} from '../api/consultations';
 
 const POLL_INTERVAL_MS = 5000;
+
+// Statuses that end a consultation, and the moves a doctor may make from each status.
+const isClosedStatus = (status) => ['COMPLETED', 'CANCELLED', 'CLOSED'].includes(status);
+const NEXT_STATUSES = {
+  OPEN: ['IN_PROGRESS'],
+  IN_PROGRESS: ['PHYSICAL_VISIT_RECOMMENDED', 'COMPLETED'],
+  PHYSICAL_VISIT_RECOMMENDED: ['COMPLETED'],
+};
 
 function StatusBadge({ meta }) {
   return (
@@ -46,6 +54,15 @@ function DoctorPanel({ consultation, onStatusChange, onSetCallLink, onIssuePresc
     }
   };
 
+  const handleRemoveLink = async () => {
+    setIsUpdating(true);
+    try {
+      await onSetCallLink(null);
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
   const handleSetCallLink = async (e) => {
     e.preventDefault();
     setIsUpdating(true);
@@ -67,7 +84,7 @@ function DoctorPanel({ consultation, onStatusChange, onSetCallLink, onIssuePresc
       <div className="mt-4">
         <p className="text-xs font-medium text-gray-700">Update status</p>
         <div className="mt-2 flex flex-wrap gap-2">
-          {['OPEN', 'IN_REVIEW', 'PHYSICAL_VISIT_RECOMMENDED', 'CLOSED'].map((status) => (
+          {(NEXT_STATUSES[consultation.status] || []).map((status) => (
             <button
               key={status}
               type="button"
@@ -109,6 +126,22 @@ function DoctorPanel({ consultation, onStatusChange, onSetCallLink, onIssuePresc
           </button>
         </div>
       </form>
+
+      <p className="mt-1 text-xs text-gray-700">
+        {consultation.status === 'IN_PROGRESS'
+          ? 'The link must start with https:// and is shown to the patient as a join button.'
+          : 'A call link can only be added while the consultation is in progress.'}
+      </p>
+      {consultation.virtualCallLink && (
+        <button
+          type="button"
+          onClick={handleRemoveLink}
+          disabled={isUpdating}
+          className="mt-2 rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500 disabled:opacity-50"
+        >
+          Remove call link
+        </button>
+      )}
 
       {/* Issue prescription */}
       <div className="mt-4">
@@ -184,7 +217,8 @@ export default function ConsultationChatPage() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { user, hasRole } = useAuth();
+  const { user } = useAuth();
+  const hasRole = (role) => user?.role === role;
 
   const isCreateMode = !id;
   const departmentId = searchParams.get('department');
@@ -197,6 +231,7 @@ export default function ConsultationChatPage() {
   const [isSending, setIsSending] = useState(false);
   const [isPaying, setIsPaying] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   const pollTimerRef = useRef(null);
 
@@ -232,7 +267,7 @@ export default function ConsultationChatPage() {
   /* ---------------------------------- Polling --------------------------------- */
 
   useEffect(() => {
-    if (!consultation || consultation.status === 'CLOSED' || isCreateMode) return;
+    if (!consultation || isClosedStatus(consultation.status) || isCreateMode) return;
 
     const poll = async () => {
       try {
@@ -261,7 +296,14 @@ export default function ConsultationChatPage() {
 
   const handleCreateConsultation = async (e) => {
     e.preventDefault();
-    if (!departmentId || !initialSymptoms.trim()) return;
+    if (!departmentId) {
+      setError('Please choose a department from the home page first.');
+      return;
+    }
+    if (initialSymptoms.trim().length < 10) {
+      setError('Please describe your symptoms in a little more detail (at least 10 characters).');
+      return;
+    }
 
     setIsLoading(true);
     setError('');
@@ -314,6 +356,9 @@ export default function ConsultationChatPage() {
     setError('');
     try {
       const { data } = await payConsultation(consultation.id);
+      if (data.consultation?.paymentStatus !== 'PAID') {
+        setNotice('Payment started. This page updates as soon as the hospital receives confirmation.');
+      }
       setConsultation(data.consultation);
     } catch (err) {
       setError(err?.message || 'Payment failed. Please try again.');
@@ -443,7 +488,7 @@ export default function ConsultationChatPage() {
 
   /* ------------------------------ View mode UI ------------------------------ */
 
-  const isClosed = consultation.status === 'CLOSED';
+  const isClosed = isClosedStatus(consultation.status);
   const paymentPending = consultation.paymentStatus === 'PENDING' || consultation.paymentStatus === 'FAILED';
   const canSendMessages = !isClosed && !paymentPending;
   const isDoctor = hasRole('DOCTOR');
@@ -486,6 +531,15 @@ export default function ConsultationChatPage() {
           </div>
         )}
 
+        {notice && (
+          <div className="mb-4 rounded-md border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900" role="status">
+            {notice}
+            <button type="button" onClick={() => setNotice('')} className="ml-2 font-medium underline">
+              Dismiss
+            </button>
+          </div>
+        )}
+
         {/* Doctor panel */}
         {isDoctor && (
           <div className="mb-6">
@@ -504,6 +558,7 @@ export default function ConsultationChatPage() {
             <VirtualCallBanner
               virtualCallLink={consultation.virtualCallLink}
               doctorName={consultation.doctorName}
+              status={consultation.status}
             />
           </div>
         )}
@@ -524,6 +579,7 @@ export default function ConsultationChatPage() {
           <ChatThread
             messages={messages}
             consultationStatus={consultation.status}
+            consultationId={consultation.id}
             currentUserId={user.id}
             isLoading={false}
           />
