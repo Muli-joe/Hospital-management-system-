@@ -43,6 +43,8 @@ function toConsultation(c, fees) {
     departmentName: c.department?.name ?? '',
     doctorName: c.doctor?.name ?? null,
     patientName: c.patient?.name ?? '',
+    patientId: c.patientId ?? null,
+    doctorId: c.doctorId ?? null,
     serviceFee: fees[c.departmentId],
     paymentId: c.payment?.id ?? null,
     paymentStatus: c.payment?.status ?? 'PENDING',
@@ -148,4 +150,24 @@ export const setVirtualCallLink = (consultationId, link) =>
       ? await axiosClient.patch(`/consultations/${consultationId}/call-link`, { virtualCallLink: link })
       : await axiosClient.delete(`/consultations/${consultationId}/call-link`);
     return { data: { consultation: toConsultation(data, await getFees()) } };
+  });
+
+// Doctor queue: own active cases plus unclaimed OPEN cases in the doctor's department.
+// `payment` is an optional filter: PAID | PENDING | FAILED.
+export const getDoctorQueue = (payment) =>
+  call(async () => {
+    const [{ data }, fees] = await Promise.all([
+      axiosClient.get('/consultations/queue', { params: payment ? { payment } : {} }),
+      getFees(),
+    ]);
+    return { data: (data || []).map((c) => toConsultation(c, fees)), notice: null };
+  });
+
+// One medication per prescription (that is how the backend stores it).
+export const issuePrescription = ({ consultationId, medication, dosage, instructions }) =>
+  call(async () => {
+    const body = { consultationId: Number(consultationId), medication, dosage };
+    if (instructions) body.instructions = instructions;
+    const { data } = await axiosClient.post('/prescriptions', body);
+    return { data: { prescription: data } };
   });
