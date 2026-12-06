@@ -27,6 +27,10 @@ npm run dev
 cd api && npm test && npm run test:e2e
 ```
 
+## Release verification
+Use the [release gate checklist](docs/release-gate-checklist.md) for preflight
+commands, live deployment checks, and the end-to-end demo rehearsal.
+
 ## Demo accounts (after seeding)
 admin@hospital.test / doctor@hospital.test / patient@hospital.test, password `Password123!`
 
