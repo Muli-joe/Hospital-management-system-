@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { hasRedFlag } from '../utils/redFlags';
 
 const RED_FLAGS = [
   'Severe chest pain or pressure',
@@ -83,8 +84,8 @@ export default function AiHelperDrawer() {
     const lower = userMessage.toLowerCase();
 
     // Red-flag detection — always prioritize safety
-    const hasRedFlag = RED_FLAGS.some((flag) => lower.includes(flag.toLowerCase().split(' ')[0]));
-    if (hasRedFlag) {
+    const isUrgent = hasRedFlag(userMessage);
+    if (isUrgent) {
       return {
         content:
           '⚠️ Based on what you described, please seek immediate medical attention. Call your local emergency number (999 / 112) or go to the nearest hospital emergency department. Do not wait for an online reply.',
