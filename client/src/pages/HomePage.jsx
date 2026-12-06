@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import DepartmentCard from '../components/DepartmentCard';
 import { useAuth } from '../context/AuthContext';
-import { getDepartments } from '../api/mockData';
+import { getDepartments } from '../api/departments';
 import { asList } from '../utils/domain';
 
 const AI_PROMPTS = [
   'Which department handles a persistent cough?',
   'Help me organise my symptoms before the chat',
-  'How do I verify a prescription?',
+  'What should I prepare before my consultation?',
 ];
 
 function DepartmentSkeleton() {
@@ -164,9 +164,13 @@ export default function HomePage() {
                 <span className="font-medium text-slate-700">{departments.length}</span>
                 <span>departments</span>
                 <span aria-hidden="true" className="text-slate-300">•</span>
-                <span className="font-medium text-slate-700">{totalDoctors}</span>
+                {totalDoctors > 0 && (
+                  <>
+                    <span className="font-medium text-slate-700">{totalDoctors}</span>
                 <span>doctors available</span>
                 <span aria-hidden="true" className="text-slate-300">•</span>
+                  </>
+                )}
                 <Link to="/prescriptions/verify" className="font-medium text-teal-700 hover:text-teal-800 hover:underline">
                   Verify a prescription
                 </Link>
