@@ -21,7 +21,7 @@ const INITIAL_MESSAGES = [
   {
     role: 'assistant',
     content:
-      "Hi! I'm the Online Hospital assistant. I can help you find the right department, organise your symptom notes for the doctor, or answer questions about how the platform works. I cannot diagnose conditions or prescribe medication — only a licensed doctor can do that.",
+      "Hi! I'm the MedConnect assistant. I can help you find the right department, organise your symptom notes for the doctor, or answer questions about how the platform works. I cannot diagnose conditions or prescribe medication — only a licensed doctor can do that.",
   },
 ];
 

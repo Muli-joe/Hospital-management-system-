@@ -80,7 +80,7 @@ export default function Navbar() {
             </svg>
           </div>
           <div className="flex flex-col leading-tight">
-            <span className="text-base font-bold text-gray-900">Online Hospital</span>
+            <span className="text-base font-bold text-gray-900">MedConnect</span>
             <span className="hidden text-xs text-gray-500 sm:block">Extension System</span>
           </div>
         </Link>
