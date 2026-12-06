@@ -209,7 +209,10 @@ export class AiAssistantService {
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: system }] },
             contents: [{ role: 'user', parts: [{ text: user }] }],
-            generationConfig: { maxOutputTokens: 600 },
+            generationConfig: {
+              maxOutputTokens: 600,
+              responseMimeType: 'application/json',
+            },
           }),
         });
       } else {

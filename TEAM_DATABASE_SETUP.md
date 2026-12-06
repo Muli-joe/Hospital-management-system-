@@ -16,6 +16,10 @@ passwords.
   Developer 4   `mediconnect_dev_4`
   Developer 5   `mediconnect_dev_5`
 
+The PostgreSQL role names above are the existing database account names.
+Keep using them as provided; changing the project name does not rename
+database roles.
+
 The database owner account is for administration only. Do not distribute
 its credentials.
 
@@ -23,6 +27,7 @@ its credentials.
 
 Install Git, Node.js and npm (using the version specified by the
 project, if any), and Visual Studio Code or another code editor. You
+must also have access to the Online Hospital System GitHub repository.
 must also have access to the MediConnect GitHub repository.
 
 ## 3. Clone the repository
@@ -63,6 +68,17 @@ JWT_SECRET="GENERATE_A_UNIQUE_LOCAL_SECRET"
 PORT=3000
 ```
 
+Important:
+
+-   Use your assigned account, such as `mediconnect_dev_3`, not another
+    developer's account.
+-   URL-encode special characters in the database password.
+-   Keep `.env` local. Never commit it, upload it to GitHub, or paste it
+    into chats.
+-   Never use the database owner's password in your application
+    configuration.
+-   Keep `.env.test` separate and pointed at your local test database
+    (`mediconnect_test`), not Neon.
 Important: - Use your assigned account, such as `mediconnect_dev_3`, not
 another developer's account. - URL-encode special characters in the
 database password. - Keep `.env` local. Never commit it, upload it to
@@ -81,6 +97,10 @@ npx prisma generate
 
 Use the project's documented commands if its package scripts differ.
 
+## 6. Database connection and migration workflow
+
+Check the migration status of the database configured in your `.env`
+file:
 ## 6. Check the database connection
 
 Run:
@@ -91,19 +111,37 @@ npx prisma migrate status
 
 This checks migration status; it does not apply migrations.
 
-Do not run schema-changing commands against the shared Neon database
-unless the backend team has explicitly approved the migration and
-assigned someone to run it.
-
-In particular, do not independently run:
+When a developer changes `prisma/schema.prisma`, the developer should
+create the migration **against their own local development database**,
+not the shared Neon database. From the `api` folder, with `DATABASE_URL`
+pointing to that local database, run:
 
 ``` bash
-npx prisma migrate dev
-npx prisma db push
-npx prisma migrate reset
+npx prisma migrate dev --name describe_your_change
 ```
 
-These commands can change or destroy shared database structures or data.
+Review the generated migration SQL and test the change locally. Commit
+both the updated `prisma/schema.prisma` file and the generated migration
+folder under `prisma/migrations/` to the feature branch. Include them in
+the related pull request for team review.
+
+After the migration has been reviewed and approved, the **backend lead**
+is responsible for applying the committed migration to the shared Neon
+development database. The backend lead must first confirm that
+`DATABASE_URL` points to the intended shared Neon database, then run:
+
+``` bash
+npx prisma migrate deploy
+```
+
+`migrate deploy` applies already-created migration files; it does not
+create new migrations. Developers should not independently run migration
+commands against the shared Neon database.
+
+Never run `npx prisma migrate reset` against the shared Neon database.
+Do not use `npx prisma db push` to bypass the reviewed migration
+workflow. Use the local `mediconnect_test` database for end-to-end tests
+and destructive test cleanup.
 
 ## 7. Start the backend
 
@@ -125,14 +163,16 @@ may be `3000`.
     constraints.
 4.  Propose schema changes to the team and review them before
     implementation.
-5.  Assign one responsible backend developer to coordinate and apply
-    approved migrations.
-6.  Commit approved Prisma schema and migration files to the feature
+5.  Developers create and test migrations locally using
+    `prisma migrate dev`.
+6.  The backend lead coordinates approved migrations and applies them to
+    shared Neon using `prisma migrate deploy`.
+7.  Commit the approved Prisma schema and migration files to the feature
     branch with the related code.
-7.  Before applying a migration to the shared database, review the
+8.  Before applying a migration to the shared database, review the
     generated SQL and confirm the target database.
-8.  Never run `migrate reset` against the shared Neon database.
-9.  Use the local `mediconnect_test` database for end-to-end tests and
+9.  Never run `migrate reset` against the shared Neon database.
+10. Use the local `mediconnect_test` database for end-to-end tests and
     destructive test cleanup.
 
 The shared development database contains application data. Use test or
@@ -210,8 +250,8 @@ aligned with the backend URL.
 -   [ ] My `.env` file is not tracked by Git.
 -   [ ] I have not shared my password or connection string.
 -   [ ] I use the local `mediconnect_test` database for E2E tests.
--   [ ] I do not run unapproved migrations or destructive database
-    commands on Neon.
+-   [ ] I create migrations locally and do not independently apply them
+    to shared Neon.
 -   [ ] I use dummy data, not real patient information.
 -   [ ] My changes go through a feature branch and pull request.
 
