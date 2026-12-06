@@ -1,15 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { getDoctorQueue } from '../../api/mockData';
-import {
-  asList,
-  consultationMeta,
-  formatRelative,
-  isActiveConsultation,
-  isEscalated,
-  paymentMeta,
-} from '../../utils/domain';
+import { getDoctorQueue, updateConsultationStatus } from '../../api/consultations';
+import { consultationMeta, formatRelative, isActiveConsultation, isEscalated, paymentMeta } from '../../utils/domain';
 
 function StatusBadge({ meta }) {
   return (
@@ -21,14 +14,14 @@ function StatusBadge({ meta }) {
 
 function StatCard({ label, value, tone = 'blue' }) {
   const tones = {
-    blue: 'bg-blue-50 text-blue-700',
-    amber: 'bg-amber-50 text-amber-800',
-    green: 'bg-green-50 text-green-700',
-    gray: 'bg-gray-100 text-gray-700',
+    blue: 'bg-blue-50 text-blue-800',
+    amber: 'bg-amber-50 text-amber-900',
+    green: 'bg-green-50 text-green-800',
+    gray: 'bg-gray-100 text-gray-800',
   };
   return (
     <div className="rounded-lg border border-gray-200 bg-white p-4">
-      <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{label}</p>
+      <p className="text-xs font-medium uppercase tracking-wide text-gray-600">{label}</p>
       <p className={`mt-2 inline-flex rounded-lg px-2 py-1 text-2xl font-bold ${tones[tone]}`}>{value}</p>
     </div>
   );
@@ -36,7 +29,7 @@ function StatCard({ label, value, tone = 'blue' }) {
 
 function ListSkeleton({ rows = 4 }) {
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" role="status" aria-label="Loading cases">
       {Array.from({ length: rows }).map((_, i) => (
         <div key={i} className="animate-pulse rounded-lg border border-gray-200 bg-white p-4">
           <div className="flex items-center justify-between gap-4">
@@ -52,56 +45,83 @@ function ListSkeleton({ rows = 4 }) {
   );
 }
 
+const TABS = [
+  { key: 'all', label: 'All' },
+  { key: 'unclaimed', label: 'Waiting for a doctor' },
+  { key: 'mine', label: 'My cases' },
+];
+
+const PAYMENT_FILTERS = [
+  { value: '', label: 'All payments' },
+  { value: 'PAID', label: 'Paid' },
+  { value: 'PENDING', label: 'Pending' },
+  { value: 'FAILED', label: 'Failed' },
+];
+
 export default function DoctorQueuePage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
 
   const [consultations, setConsultations] = useState([]);
-  const [notice, setNotice] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
-  const [filter, setFilter] = useState('all'); // 'all' | 'active' | 'closed'
+  const [unverified, setUnverified] = useState(false);
+  const [tab, setTab] = useState('all');
+  const [payment, setPayment] = useState('');
+  const [claimingId, setClaimingId] = useState(null);
+  const [claimError, setClaimError] = useState('');
 
   const loadQueue = useCallback(async () => {
     setIsLoading(true);
     setError('');
-    setNotice(null);
+    setUnverified(false);
     try {
-      const { data, notice: fallbackNotice } = await getDoctorQueue();
-      setConsultations(asList(data, 'consultations'));
-      setNotice(fallbackNotice);
+      const { data } = await getDoctorQueue(payment || undefined);
+      setConsultations(data);
     } catch (err) {
-      setError(err?.message || 'Could not load your queue.');
+      const message = err?.message || 'Could not load your queue.';
+      if (/not verified/i.test(message)) setUnverified(true);
+      else setError(message);
       setConsultations([]);
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [payment]);
 
   useEffect(() => {
     loadQueue();
   }, [loadQueue]);
 
-  const filteredConsultations = useMemo(() => {
-    let filtered = [...consultations];
+  const visible = useMemo(() => {
+    if (tab === 'unclaimed') return consultations.filter((c) => !c.doctorId);
+    if (tab === 'mine') return consultations.filter((c) => c.doctorId === user?.id);
+    return consultations;
+  }, [consultations, tab, user?.id]);
 
-    if (filter === 'active') {
-      filtered = filtered.filter((c) => isActiveConsultation(c.status));
-    } else if (filter === 'closed') {
-      filtered = filtered.filter((c) => c.status === 'CLOSED');
+  const stats = useMemo(
+    () => ({
+      total: consultations.length,
+      unclaimed: consultations.filter((c) => !c.doctorId).length,
+      mine: consultations.filter((c) => c.doctorId === user?.id).length,
+      escalations: consultations.filter((c) => isEscalated(c.status)).length,
+    }),
+    [consultations, user?.id],
+  );
+
+  // Claiming moves an unassigned OPEN case to IN_PROGRESS and assigns it to this doctor.
+  const handleClaim = async (id) => {
+    setClaimingId(id);
+    setClaimError('');
+    try {
+      await updateConsultationStatus(id, 'IN_PROGRESS');
+      navigate(`/consultations/${id}`);
+    } catch (err) {
+      setClaimError(err?.message || 'Could not take this case.');
+      await loadQueue();
+    } finally {
+      setClaimingId(null);
     }
-
-    // Sort by updatedAt descending
-    return filtered.sort(
-      (a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0)
-    );
-  }, [consultations, filter]);
-
-  const stats = useMemo(() => {
-    const active = consultations.filter((c) => isActiveConsultation(c.status)).length;
-    const closed = consultations.filter((c) => c.status === 'CLOSED').length;
-    const escalations = consultations.filter((c) => isEscalated(c.status)).length;
-    return { total: consultations.length, active, closed, escalations };
-  }, [consultations]);
+  };
 
   const firstName = user?.name?.split(' ')[0] || 'Doctor';
 
@@ -112,138 +132,194 @@ export default function DoctorQueuePage() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Hello, Dr. {firstName}</h1>
-            <p className="mt-1 text-sm text-gray-600">
-              Manage your patient consultations and issue prescriptions.
-            </p>
+            <p className="mt-1 text-sm text-gray-700">Take new cases, chat with patients and issue prescriptions.</p>
           </div>
           <button
             type="button"
             onClick={loadQueue}
             disabled={isLoading}
-            className="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-60"
+            className="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 transition-colors hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
           >
-            {isLoading ? 'Refreshing…' : 'Refresh'}
+            {isLoading ? 'Refreshing...' : 'Refresh'}
           </button>
         </div>
 
-        {/* Demo / fallback notice */}
-        {notice && (
-          <div className="mt-5 rounded-md border border-purple-200 bg-purple-50 p-3 text-sm text-purple-800">
-            {notice}
+        {/* Unverified doctor */}
+        {unverified && (
+          <div role="status" className="mt-6 rounded-lg border-2 border-amber-300 bg-amber-50 p-5">
+            <h2 className="text-base font-semibold text-amber-900">Your account is waiting for approval</h2>
+            <p className="mt-1 text-sm text-amber-900">
+              An administrator needs to verify your doctor account and assign your department before cases appear here.
+              Please check back later.
+            </p>
+            <button
+              type="button"
+              onClick={loadQueue}
+              className="mt-3 rounded-md border border-amber-400 bg-white px-3 py-1.5 text-sm font-medium text-amber-900 hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            >
+              Check again
+            </button>
           </div>
         )}
 
-        {/* Stats */}
-        <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard label="Total cases" value={isLoading ? '—' : stats.total} tone="blue" />
-          <StatCard label="Active consultations" value={isLoading ? '—' : stats.active} tone="blue" />
-          <StatCard label="Physical visits advised" value={isLoading ? '—' : stats.escalations} tone="amber" />
-          <StatCard label="Closed cases" value={isLoading ? '—' : stats.closed} tone="gray" />
-        </section>
+        {!unverified && (
+          <>
+            {/* Stats */}
+            <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Queue summary">
+              <StatCard label="Cases in queue" value={isLoading ? '-' : stats.total} tone="blue" />
+              <StatCard label="Waiting for a doctor" value={isLoading ? '-' : stats.unclaimed} tone="amber" />
+              <StatCard label="My active cases" value={isLoading ? '-' : stats.mine} tone="green" />
+              <StatCard label="Physical visits advised" value={isLoading ? '-' : stats.escalations} tone="gray" />
+            </section>
 
-        {/* Filter tabs */}
-        <section className="mt-8">
-          <div className="flex gap-2 border-b border-gray-200">
-            {[
-              { key: 'all', label: 'All' },
-              { key: 'active', label: 'Active' },
-              { key: 'closed', label: 'Closed' },
-            ].map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                onClick={() => setFilter(tab.key)}
-                className={`border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
-                  filter === tab.key
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-gray-600 hover:border-gray-300 hover:text-gray-900'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+            {/* Filters */}
+            <section className="mt-8">
+              <div className="flex flex-wrap items-end justify-between gap-3 border-b border-gray-200">
+                <div className="flex gap-2" role="group" aria-label="Case filter">
+                  {TABS.map((t) => (
+                    <button
+                      key={t.key}
+                      type="button"
+                      aria-pressed={tab === t.key}
+                      onClick={() => setTab(t.key)}
+                      className={`border-b-2 px-4 py-2 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                        tab === t.key
+                          ? 'border-blue-600 text-blue-700'
+                          : 'border-transparent text-gray-700 hover:border-gray-300 hover:text-gray-900'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="pb-2">
+                  <label htmlFor="payment-filter" className="mr-2 text-sm font-medium text-gray-800">
+                    Payment
+                  </label>
+                  <select
+                    id="payment-filter"
+                    value={payment}
+                    onChange={(e) => setPayment(e.target.value)}
+                    className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  >
+                    {PAYMENT_FILTERS.map((f) => (
+                      <option key={f.value} value={f.value}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
 
-          {/* Loading */}
-          {isLoading && (
-            <div className="mt-4">
-              <ListSkeleton rows={4} />
-            </div>
-          )}
+              {claimError && (
+                <div role="alert" className="mt-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+                  {claimError}
+                </div>
+              )}
 
-          {/* Error */}
-          {!isLoading && error && (
-            <div className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4">
-              <p className="text-sm font-medium text-red-900">{error}</p>
-              <button
-                type="button"
-                onClick={loadQueue}
-                className="mt-3 rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100"
-              >
-                Try again
-              </button>
-            </div>
-          )}
+              {isLoading && (
+                <div className="mt-4">
+                  <ListSkeleton rows={4} />
+                </div>
+              )}
 
-          {/* Empty */}
-          {!isLoading && !error && filteredConsultations.length === 0 && (
-            <div className="mt-4 rounded-lg border border-dashed border-gray-300 bg-white p-10 text-center">
-              <h3 className="text-base font-semibold text-gray-900">
-                {filter === 'all' ? 'No consultations yet' : `No ${filter} consultations`}
-              </h3>
-              <p className="mt-1 text-sm text-gray-600">
-                {filter === 'all'
-                  ? 'Patients will appear here once they start consultations in your department.'
-                  : `There are no ${filter} consultations at the moment.`}
-              </p>
-            </div>
-          )}
+              {!isLoading && error && (
+                <div role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-4">
+                  <p className="text-sm font-medium text-red-900">{error}</p>
+                  <button
+                    type="button"
+                    onClick={loadQueue}
+                    className="mt-3 rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-800 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-500"
+                  >
+                    Try again
+                  </button>
+                </div>
+              )}
 
-          {/* List */}
-          {!isLoading && !error && filteredConsultations.length > 0 && (
-            <ul className="mt-4 space-y-3">
-              {filteredConsultations.map((consultation) => (
-                <li
-                  key={consultation.id}
-                  className="rounded-lg border border-gray-200 bg-white p-4 transition-shadow hover:shadow-sm"
-                >
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="truncate text-sm font-semibold text-gray-900">
-                          {consultation.departmentName || 'Consultation'}
-                        </h3>
-                        <StatusBadge meta={consultationMeta(consultation.status)} />
-                        <StatusBadge meta={paymentMeta(consultation.paymentStatus)} />
-                        {consultation.prescriptionId && (
-                          <span className="inline-flex items-center rounded-full border border-green-200 bg-green-50 px-2.5 py-1 text-xs font-semibold text-green-700">
-                            Prescription issued
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-1 truncate text-sm text-gray-600">
-                        Patient: {consultation.patientName || 'Unknown'} · Ref{' '}
-                        <span className="font-mono">{consultation.id}</span>
-                      </p>
-                      <p className="mt-0.5 text-xs text-gray-500">
-                        Updated {formatRelative(consultation.updatedAt)}
-                      </p>
-                    </div>
+              {!isLoading && !error && visible.length === 0 && (
+                <div className="mt-4 rounded-lg border border-dashed border-gray-300 bg-white p-10 text-center">
+                  <h3 className="text-base font-semibold text-gray-900">No cases here</h3>
+                  <p className="mt-1 text-sm text-gray-700">
+                    {consultations.length === 0
+                      ? 'New consultations in your department will appear here.'
+                      : 'No cases match this filter. Try another tab or payment filter.'}
+                  </p>
+                </div>
+              )}
 
-                    <div className="flex flex-shrink-0 flex-wrap gap-2">
-                      <Link
-                        to={`/consultations/${consultation.id}`}
-                        className="rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-                      >
-                        Open chat
-                      </Link>
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+              {!isLoading && !error && visible.length > 0 && (
+                <ul className="mt-4 space-y-3">
+                  {visible.map((c) => {
+                    const unclaimed = !c.doctorId;
+                    return (
+                      <li key={c.id} className="rounded-lg border border-gray-200 bg-white p-4 transition-shadow hover:shadow-sm">
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="truncate text-sm font-semibold text-gray-900">
+                                {c.departmentName || 'Consultation'}
+                              </h3>
+                              <StatusBadge meta={consultationMeta(c.status)} />
+                              <StatusBadge meta={paymentMeta(c.paymentStatus)} />
+                              {unclaimed && (
+                                <span className="inline-flex items-center rounded-full border border-purple-200 bg-purple-50 px-2.5 py-1 text-xs font-semibold text-purple-800">
+                                  Unclaimed
+                                </span>
+                              )}
+                            </div>
+                            <p className="mt-1 truncate text-sm text-gray-800">
+                              Patient: {c.patientName || 'Unknown'} &middot; Ref <span className="font-mono">{c.id}</span>
+                            </p>
+                            {c.symptoms && <p className="mt-1 line-clamp-2 text-sm text-gray-700">{c.symptoms}</p>}
+                            <p className="mt-0.5 text-xs text-gray-600">Updated {formatRelative(c.updatedAt)}</p>
+                          </div>
+
+                          <div className="flex flex-shrink-0 flex-wrap gap-2">
+                            {unclaimed ? (
+                              <>
+                                <Link
+                                  to={`/consultations/${c.id}`}
+                                  className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                >
+                                  Preview
+                                </Link>
+                                <button
+                                  type="button"
+                                  onClick={() => handleClaim(c.id)}
+                                  disabled={claimingId === c.id}
+                                  className="rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-60"
+                                >
+                                  {claimingId === c.id ? 'Taking...' : 'Take case'}
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <Link
+                                  to={`/consultations/${c.id}`}
+                                  className="rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+                                >
+                                  Open chat
+                                </Link>
+                                {isActiveConsultation(c.status) && (
+                                  <Link
+                                    to={`/doctor/prescriptions?consultation=${c.id}`}
+                                    className="rounded-md border border-blue-300 bg-white px-3 py-2 text-sm font-medium text-blue-800 hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                  >
+                                    Issue prescription
+                                  </Link>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+          </>
+        )}
       </div>
     </div>
   );

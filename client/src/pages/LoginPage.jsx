@@ -59,7 +59,7 @@ export default function LoginPage() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
               </svg>
             </div>
-            <span className="text-xl font-bold">Online Hospital</span>
+            <span className="text-xl font-bold">MedConnect</span>
           </div>
         </div>
 
@@ -73,7 +73,7 @@ export default function LoginPage() {
         </div>
 
         <p className="text-sm text-blue-200">
-          © 2026 Online Hospital Extension System
+          © 2026 MedConnect System
         </p>
       </div>
 
@@ -87,7 +87,7 @@ export default function LoginPage() {
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
               </svg>
             </div>
-            <span className="text-xl font-bold text-gray-900">Online Hospital</span>
+            <span className="text-xl font-bold text-gray-900">MedConnect</span>
           </div>
 
           <div className="mb-8">

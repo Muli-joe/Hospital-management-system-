@@ -1,7 +1,7 @@
-node_modules
-dist
+node_modules/
+dist/
+
+# Environment variables and secrets
 .env
-coverage
 .env.*
 !.env.example
-

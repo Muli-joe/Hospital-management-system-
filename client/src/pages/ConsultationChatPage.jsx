@@ -498,8 +498,8 @@ export default function ConsultationChatPage() {
       <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="mb-6">
-          <Link to="/dashboard" className="text-sm font-medium text-blue-600 hover:text-blue-700">
-            ← Back to dashboard
+          <Link to={user?.role === 'DOCTOR' ? '/doctor/queue' : '/dashboard'} className="text-sm font-medium text-blue-600 hover:text-blue-700">
+            ← {user?.role === 'DOCTOR' ? 'Back to queue' : 'Back to dashboard'}
           </Link>
           <h1 className="mt-2 text-2xl font-bold text-gray-900">
             {consultation.departmentName || 'Consultation'}
