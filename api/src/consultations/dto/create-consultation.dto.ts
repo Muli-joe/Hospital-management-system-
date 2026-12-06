@@ -1,8 +1,14 @@
-import { IsOptional, IsString } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { IsInt, IsNotEmpty, IsString, MaxLength } from 'class-validator';
 
 export class CreateConsultationDto {
-  // TODO: add validated fields
-  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  departmentId: number;
+
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
-  placeholder?: string;
+  @IsNotEmpty()
+  @MaxLength(2000)
+  symptoms: string;
 }

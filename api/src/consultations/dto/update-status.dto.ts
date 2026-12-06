@@ -1,8 +1,7 @@
-import { IsOptional, IsString } from 'class-validator';
+import { ConsultationStatus } from '@prisma/client';
+import { IsEnum } from 'class-validator';
 
 export class UpdateStatusDto {
-  // TODO: add validated fields
-  @IsOptional()
-  @IsString()
-  placeholder?: string;
+  @IsEnum(ConsultationStatus)
+  status: ConsultationStatus;
 }

@@ -1,8 +1,8 @@
-import { IsOptional, IsString } from 'class-validator';
+import { Type } from 'class-transformer';
+import { IsInt } from 'class-validator';
 
 export class InitiatePaymentDto {
-  // TODO: add validated fields
-  @IsOptional()
-  @IsString()
-  placeholder?: string;
+  @Type(() => Number)
+  @IsInt()
+  consultationId: number;
 }
