@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import axiosClient from '../api/axiosClient';
+import { useAuth } from '../context/AuthContext';
 import { hasRedFlag } from '../utils/redFlags';
 
 const RED_FLAGS = [
@@ -13,7 +16,6 @@ const RED_FLAGS = [
 const SUGGESTED_PROMPTS = [
   'Which department handles a persistent rash?',
   'Help me organise my symptoms before the chat',
-  'How do I verify a prescription?',
   'What should I prepare before my consultation?',
 ];
 
@@ -25,53 +27,94 @@ const INITIAL_MESSAGES = [
   },
 ];
 
+const URGENT_REPLY =
+  'Based on what you described, please seek immediate medical attention. Call your local emergency number (999 / 112) or go to the nearest hospital emergency department. Do not wait for an online reply.';
+
+const ERROR_REPLY =
+  'The assistant is not available right now. You can still browse the departments and start a consultation, and a doctor will review your symptoms. If this is an emergency, call 999 / 112.';
+
+const LOGIN_REPLY = 'Please log in or register to chat with the assistant. It is free to use once you have an account.';
+
 export default function AiHelperDrawer() {
+  const { isAuthenticated } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState(INITIAL_MESSAGES);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const scrollRef = useRef(null);
   const inputRef = useRef(null);
+  const sendRef = useRef(null);
 
-  // Open/close via global event (Navbar + HomePage chips)
+  const addMessage = (message) => setMessages((prev) => [...prev, message]);
+
+  const handleSend = useCallback(
+    async (text) => {
+      const content = (text ?? input).trim();
+      if (!content || isTyping) return;
+
+      addMessage({ role: 'user', content });
+      setInput('');
+
+      // Instant safety check on this device. It also works for visitors who are not logged in.
+      if (hasRedFlag(content)) {
+        addMessage({ role: 'assistant', content: URGENT_REPLY, isUrgent: true });
+        return;
+      }
+
+      if (!isAuthenticated) {
+        addMessage({ role: 'assistant', content: LOGIN_REPLY, needsLogin: true });
+        return;
+      }
+
+      setIsTyping(true);
+      try {
+        const { data } = await axiosClient.post('/ai-assistant/guide', { message: content });
+        addMessage({
+          role: 'assistant',
+          content: data.reply,
+          isUrgent: Boolean(data.emergency),
+          notes: Array.isArray(data.notes) ? data.notes : [],
+          suggestedDepartment: data.suggestedDepartment || null,
+        });
+      } catch (err) {
+        addMessage({ role: 'assistant', content: ERROR_REPLY });
+      } finally {
+        setIsTyping(false);
+      }
+    },
+    [input, isTyping, isAuthenticated],
+  );
+  sendRef.current = handleSend;
+
+  // Open via global event (Navbar + HomePage buttons). A prompt in the event is sent automatically.
   useEffect(() => {
     const handleToggle = (event) => {
       setIsOpen(true);
       const prefilled = event?.detail?.prompt;
       if (prefilled) {
-        setInput(prefilled);
-        // Auto-send the prefilled prompt after a short delay so the drawer is visible
-        setTimeout(() => {
-          handleSend(prefilled);
-        }, 300);
+        setTimeout(() => sendRef.current?.(prefilled), 300);
       } else {
-        // Focus input when opened
         setTimeout(() => inputRef.current?.focus(), 100);
       }
     };
-
     window.addEventListener('ai-helper:toggle', handleToggle);
     return () => window.removeEventListener('ai-helper:toggle', handleToggle);
   }, []);
 
-  // Lock body scroll when drawer is open
+  // Lock body scroll while open.
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
+    document.body.style.overflow = isOpen ? 'hidden' : '';
     return () => {
       document.body.style.overflow = '';
     };
   }, [isOpen]);
 
-  // Auto-scroll to bottom on new messages
+  // Scroll to the newest message.
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages, isTyping]);
 
-  // Escape key closes drawer
+  // Escape closes the drawer.
   useEffect(() => {
     const handleEscape = (e) => {
       if (e.key === 'Escape' && isOpen) setIsOpen(false);
@@ -80,190 +123,117 @@ export default function AiHelperDrawer() {
     return () => window.removeEventListener('keydown', handleEscape);
   }, [isOpen]);
 
-  const generateResponse = useCallback((userMessage) => {
-    const lower = userMessage.toLowerCase();
-
-    // Red-flag detection — always prioritize safety
-    const isUrgent = hasRedFlag(userMessage);
-    if (isUrgent) {
-      return {
-        content:
-          '⚠️ Based on what you described, please seek immediate medical attention. Call your local emergency number (999 / 112) or go to the nearest hospital emergency department. Do not wait for an online reply.',
-        isUrgent: true,
-      };
-    }
-
-    // Department routing hints
-    if (lower.includes('rash') || lower.includes('skin') || lower.includes('acne') || lower.includes('eczema')) {
-      return {
-        content:
-          'For skin-related concerns like rashes, acne, or eczema, the **Dermatology** department is the right choice. You can find it on the home page. When you start the consultation, please describe: when the rash started, where it appears, whether it itches or hurts, and any new products you have used recently.',
-      };
-    }
-    if (lower.includes('fever') || lower.includes('cough') || lower.includes('cold') || lower.includes('flu')) {
-      return {
-        content:
-          'For fever, cough, or cold-like symptoms, start with **General Outpatient**. When you chat with the doctor, include: how many days you have had symptoms, your highest temperature, any medications you have already taken, and whether you have underlying conditions.',
-      };
-    }
-    if (lower.includes('child') || lower.includes('baby') || lower.includes('kid') || lower.includes('vaccin')) {
-      return {
-        content:
-          'For children and adolescents, the **Pediatrics** department handles growth checks, vaccinations, and childhood illnesses. Please have your child\'s age, weight, and vaccination card ready when you start the consultation.',
-      };
-    }
-    if (lower.includes('chest') || lower.includes('heart') || lower.includes('blood pressure') || lower.includes('palpit')) {
-      return {
-        content:
-          'For chest discomfort, heart concerns, or blood pressure issues, the **Cardiology** department is appropriate. If you are experiencing severe chest pain right now, please call emergency services immediately — do not wait for an online consultation.',
-      };
-    }
-    if (lower.includes('pregnan') || lower.includes('antenatal') || lower.includes('maternal')) {
-      return {
-        content:
-          'For pregnancy-related care, the **Maternal & Antenatal** department handles antenatal visits, postnatal follow-up, and maternal wellbeing. Please have your gestational age and any recent scan reports ready.',
-      };
-    }
-    if (lower.includes('stress') || lower.includes('anxiety') || lower.includes('depression') || lower.includes('mental')) {
-      return {
-        content:
-          'For stress, anxiety, low mood, or counselling, the **Mental Health** department offers confidential support. Everything you share is private. If you are in immediate distress or having thoughts of self-harm, please contact a crisis helpline or emergency services right away.',
-      };
-    }
-
-    // Platform questions
-    if (lower.includes('verify') || lower.includes('prescription')) {
-      return {
-        content:
-          'You can verify any prescription using the verification code printed on the statement (format: HOSP-XXXXXX). Go to the **Verify Prescription** page from the top navigation, or ask the patient to share the code. Verification is public — no login required.',
-      };
-    }
-    if (lower.includes('pay') || lower.includes('payment') || lower.includes('fee')) {
-      return {
-        content:
-          'Each consultation has a service fee shown on the department card. Payment is required before the doctor begins reviewing your case. If a payment fails, you can retry from your dashboard. The doctor cannot see your messages until payment is confirmed.',
-      };
-    }
-    if (lower.includes('physical') || lower.includes('visit') || lower.includes('hospital')) {
-      return {
-        content:
-          'If your doctor determines your case needs hands-on examination (e.g. ECG, physical tests), they will mark the consultation as **Physical visit recommended**. You will see an amber alert in your dashboard with the consultation reference — bring this to the hospital reception.',
-      };
-    }
-    if (lower.includes('symptom') || lower.includes('organise') || lower.includes('prepare')) {
-      return {
-        content:
-          'To prepare your symptom notes for the doctor, try to cover:\n\n• **When** did it start?\n• **Where** is it located?\n• **How severe** is it (1-10)?\n• **What makes it better or worse**?\n• **Any other symptoms** (fever, fatigue, etc.)?\n• **Medications** you are currently taking\n\nYou can paste this into the chat when the consultation starts.',
-      };
-    }
-
-    // Default fallback
-    return {
-      content:
-        "I'm not sure I have a specific answer for that, but here are some things I can help with:\n\n• Suggest the right department for your symptoms\n• Help you organise your symptom notes\n• Explain how consultations, payments, and prescriptions work\n• Guide you on verifying prescriptions\n\nTry one of the suggested prompts below, or describe your symptoms and I'll point you to the right department.",
-    };
-  }, []);
-
-  const handleSend = useCallback(
-    (text) => {
-      const content = (text ?? input).trim();
-      if (!content) return;
-
-      const userMessage = { role: 'user', content };
-      setMessages((prev) => [...prev, userMessage]);
-      setInput('');
-      setIsTyping(true);
-
-      // Simulate assistant "thinking"
-      setTimeout(() => {
-        const response = generateResponse(content);
-        setMessages((prev) => [
-          ...prev,
-          { role: 'assistant', content: response.content, isUrgent: response.isUrgent },
-        ]);
-        setIsTyping(false);
-      }, 700);
-    },
-    [input, generateResponse]
-  );
-
   const handleSubmit = (e) => {
     e.preventDefault();
     handleSend();
   };
 
-  const handleClear = () => {
-    setMessages(INITIAL_MESSAGES);
-  };
-
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex">
+    <div className="fixed inset-0 z-50 flex print:hidden">
       {/* Backdrop */}
-      <div
-        className="flex-1 bg-black/40 backdrop-blur-sm"
-        onClick={() => setIsOpen(false)}
-        aria-hidden="true"
-      />
+      <div className="flex-1 bg-black/40 backdrop-blur-sm" onClick={() => setIsOpen(false)} aria-hidden="true" />
 
       {/* Drawer */}
-      <div className="flex w-full max-w-md flex-col bg-white shadow-2xl sm:max-w-lg">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Hospital assistant"
+        className="flex w-full max-w-md flex-col bg-white shadow-2xl sm:max-w-lg"
+      >
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-gray-200 bg-gradient-to-r from-purple-600 to-purple-700 px-5 py-4 text-white">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/20 backdrop-blur">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
               </svg>
             </div>
             <div>
               <h2 className="text-base font-semibold">Hospital assistant</h2>
-              <p className="text-xs text-purple-100">Service navigation · Not medical advice</p>
+              <p className="text-xs text-purple-100">Service navigation - Not a diagnosis</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setIsOpen(false)}
-            className="rounded-md p-1.5 text-white/80 transition-colors hover:bg-white/10 hover:text-white"
+            className="rounded-md p-1.5 text-white/80 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus:ring-2 focus:ring-white"
             aria-label="Close assistant"
           >
-            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
         </div>
 
         {/* Disclaimer */}
-        <div className="border-b border-amber-200 bg-amber-50 px-5 py-2.5 text-xs text-amber-800">
-          <strong>Important:</strong> This assistant does not diagnose conditions or prescribe medication.
-          For emergencies, call 999 / 112 immediately.
+        <div className="border-b border-amber-200 bg-amber-50 px-5 py-2.5 text-xs text-amber-900">
+          <strong>Not a diagnosis.</strong> This assistant does not diagnose conditions or prescribe medication. For
+          emergencies, call 999 / 112 immediately.
         </div>
 
         {/* Messages */}
-        <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
+        <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto px-5 py-4" aria-live="polite">
           {messages.map((message, index) => (
-            <div
-              key={index}
-              className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}
-            >
+            <div key={index} className={`flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
               <div
-                className={`max-w-[85%] rounded-lg px-3.5 py-2.5 text-sm whitespace-pre-wrap ${
+                className={`max-w-[85%] whitespace-pre-wrap rounded-lg px-3.5 py-2.5 text-sm ${
                   message.isUrgent
-                    ? 'border-2 border-red-300 bg-red-50 text-red-900'
+                    ? 'border-2 border-red-400 bg-red-50 text-red-900'
                     : message.role === 'user'
-                    ? 'bg-purple-600 text-white'
-                    : 'bg-gray-100 text-gray-900'
+                      ? 'bg-purple-600 text-white'
+                      : 'bg-gray-100 text-gray-900'
                 }`}
+                role={message.isUrgent ? 'alert' : undefined}
               >
+                {message.isUrgent && (
+                  <p className="mb-1 text-xs font-bold uppercase tracking-wide text-red-700">Possible emergency</p>
+                )}
                 {message.content}
+
+                {message.suggestedDepartment && (
+                  <p className="mt-2 text-xs font-semibold text-purple-800">
+                    Suggested department: {message.suggestedDepartment}
+                  </p>
+                )}
+
+                {message.notes?.length > 0 && (
+                  <div className="mt-2 border-t border-gray-300 pt-2">
+                    <p className="text-xs font-semibold text-gray-700">Notes for your doctor</p>
+                    <ul className="mt-1 list-disc space-y-0.5 pl-4 text-xs text-gray-700">
+                      {message.notes.map((note, i) => (
+                        <li key={i}>{note}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {message.needsLogin && (
+                  <div className="mt-3 flex gap-2">
+                    <Link
+                      to="/login"
+                      onClick={() => setIsOpen(false)}
+                      className="rounded-md bg-purple-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-purple-700"
+                    >
+                      Log in
+                    </Link>
+                    <Link
+                      to="/register"
+                      onClick={() => setIsOpen(false)}
+                      className="rounded-md border border-purple-300 bg-white px-3 py-1.5 text-xs font-semibold text-purple-700 hover:bg-purple-50"
+                    >
+                      Register
+                    </Link>
+                  </div>
+                )}
               </div>
             </div>
           ))}
 
           {isTyping && (
             <div className="flex justify-start">
-              <div className="rounded-lg bg-gray-100 px-3.5 py-2.5">
+              <div className="rounded-lg bg-gray-100 px-3.5 py-2.5" role="status" aria-label="Assistant is typing">
                 <div className="flex gap-1">
                   <span className="h-2 w-2 animate-bounce rounded-full bg-gray-400" style={{ animationDelay: '0ms' }} />
                   <span className="h-2 w-2 animate-bounce rounded-full bg-gray-400" style={{ animationDelay: '150ms' }} />
@@ -290,14 +260,14 @@ export default function AiHelperDrawer() {
         {/* Suggested prompts */}
         {messages.length <= 1 && (
           <div className="border-t border-gray-100 px-5 py-3">
-            <p className="mb-2 text-xs font-medium text-gray-500">Try asking:</p>
+            <p className="mb-2 text-xs font-medium text-gray-600">Try asking:</p>
             <div className="flex flex-wrap gap-1.5">
               {SUGGESTED_PROMPTS.map((prompt) => (
                 <button
                   key={prompt}
                   type="button"
                   onClick={() => handleSend(prompt)}
-                  className="rounded-full border border-purple-200 bg-purple-50 px-3 py-1 text-xs font-medium text-purple-700 transition-colors hover:bg-purple-100"
+                  className="rounded-full border border-purple-200 bg-purple-50 px-3 py-1 text-xs font-medium text-purple-800 transition-colors hover:bg-purple-100 focus:outline-none focus:ring-2 focus:ring-purple-500"
                 >
                   {prompt}
                 </button>
@@ -308,30 +278,35 @@ export default function AiHelperDrawer() {
 
         {/* Composer */}
         <form onSubmit={handleSubmit} className="flex items-center gap-2 border-t border-gray-200 px-4 py-3">
+          <label htmlFor="ai-helper-input" className="sr-only">
+            Describe your symptoms or ask about a department
+          </label>
           <input
+            id="ai-helper-input"
             ref={inputRef}
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask about departments, symptoms, or the platform…"
+            maxLength={2000}
+            placeholder="Describe your symptoms or ask about a department..."
             className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-purple-500 focus:outline-none focus:ring-1 focus:ring-purple-500"
             disabled={isTyping}
           />
           <button
             type="button"
-            onClick={handleClear}
-            className="rounded-md p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-700"
+            onClick={() => setMessages(INITIAL_MESSAGES)}
+            className="rounded-md p-2 text-gray-500 hover:bg-gray-100 hover:text-gray-700 focus:outline-none focus:ring-2 focus:ring-purple-500"
             aria-label="Clear conversation"
             title="Clear conversation"
           >
-            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
             </svg>
           </button>
           <button
             type="submit"
             disabled={!input.trim() || isTyping}
-            className="rounded-md bg-purple-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-purple-700 disabled:opacity-50"
+            className="rounded-md bg-purple-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 disabled:opacity-50"
           >
             Send
           </button>

@@ -141,4 +141,23 @@ export class PaymentsService {
     }
     return { received: true, status: dto.status, duplicate: false };
   }
+
+  // DEMO ONLY. Lets a patient mark their own payment as paid. Off unless ALLOW_PAYMENT_SIMULATION=true.
+  async simulatePaid(id: number, user: AuthUser) {
+    if (process.env.ALLOW_PAYMENT_SIMULATION !== 'true') throw new NotFoundException('Not found');
+
+    const payment = await this.prisma.payment.findUnique({
+      where: { id },
+      include: { consultation: { select: { patientId: true } } },
+    });
+    if (!payment) throw new NotFoundException('Payment not found');
+    if (payment.consultation.patientId !== user.id) {
+      throw new ForbiddenException('You can only pay for your own consultations');
+    }
+    // Same idempotent transition rules as the real webhook.
+    return this.handleCallback(process.env.PAYMENT_WEBHOOK_SECRET, {
+      reference: payment.reference,
+      status: PaymentStatus.PAID,
+    });
+  }
 }
