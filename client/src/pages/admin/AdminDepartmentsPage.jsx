@@ -1,94 +1,120 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useAuth } from '../../context/AuthContext';
-import { createDepartment, getAdminDepartments, updateDepartment } from '../../api/mockData';
-import { asList, formatKES } from '../../utils/domain';
+import { createDepartment, deleteDepartment, getAdminDepartments, updateDepartment } from '../../api/admin';
+import { formatKES } from '../../utils/domain';
+
+function validate(values) {
+  const errors = {};
+  const name = values.name.trim();
+  if (!name) errors.name = 'Enter the department name.';
+  else if (name.length < 2) errors.name = 'The name must be at least 2 characters.';
+  else if (name.length > 100) errors.name = 'Keep the name under 100 characters.';
+
+  const fee = values.fee.trim();
+  if (fee === '') errors.fee = 'Enter the consultation fee.';
+  else if (!Number.isFinite(Number(fee)) || Number(fee) < 0) errors.fee = 'The fee must be a number, 0 or more.';
+  else if (Number(fee) > 99999999.99) errors.fee = 'That fee is too large.';
+
+  if (values.description.length > 500) errors.description = 'Keep the description under 500 characters.';
+  return errors;
+}
+
+function toPayload(values) {
+  const description = values.description.trim();
+  return {
+    name: values.name.trim(),
+    fee: Number(values.fee),
+    ...(description ? { description } : {}),
+  };
+}
 
 function DepartmentForm({ department, onSubmit, onCancel, isSubmitting }) {
-  const [formData, setFormData] = useState({
-    name: department?.name || '',
-    description: department?.description || '',
-    serviceFee: department?.serviceFee || '',
-    icon: department?.icon || '🏥',
+  const [values, setValues] = useState({
+    name: department?.name ?? '',
+    description: department?.description ?? '',
+    fee: department ? String(department.fee) : '',
   });
+  const [errors, setErrors] = useState({});
+  const key = department ? `d${department.id}` : 'new';
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+  const setField = (field) => (e) => {
+    setValues((prev) => ({ ...prev, [field]: e.target.value }));
+    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    onSubmit({
-      ...formData,
-      serviceFee: Number(formData.serviceFee),
-    });
+    const found = validate(values);
+    setErrors(found);
+    if (Object.keys(found).length === 0) onSubmit(toPayload(values));
   };
 
+  const inputClass = (field) =>
+    `mt-1 block w-full rounded-md border px-3 py-2 text-sm shadow-sm focus:outline-none focus:ring-1 ${
+      errors[field] ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-gray-300 focus:border-blue-500 focus:ring-blue-500'
+    }`;
+
+  const errorText = (field) =>
+    errors[field] ? (
+      <p id={`${key}-${field}-error`} role="alert" className="mt-1 text-sm text-red-700">
+        {errors[field]}
+      </p>
+    ) : null;
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-4 rounded-lg border-2 border-blue-200 bg-blue-50 p-4">
+    <form onSubmit={handleSubmit} noValidate className="space-y-4 rounded-lg border-2 border-blue-200 bg-blue-50 p-4">
       <div>
-        <label htmlFor="name" className="block text-sm font-medium text-gray-700">
+        <label htmlFor={`${key}-name`} className="block text-sm font-medium text-gray-800">
           Department name
         </label>
         <input
-          id="name"
-          name="name"
+          id={`${key}-name`}
           type="text"
-          value={formData.name}
-          onChange={handleChange}
-          required
-          className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          autoFocus
+          value={values.name}
+          onChange={setField('name')}
           placeholder="e.g. Cardiology"
+          aria-invalid={errors.name ? 'true' : 'false'}
+          aria-describedby={errors.name ? `${key}-name-error` : undefined}
+          className={inputClass('name')}
         />
+        {errorText('name')}
       </div>
 
       <div>
-        <label htmlFor="description" className="block text-sm font-medium text-gray-700">
-          Description
+        <label htmlFor={`${key}-description`} className="block text-sm font-medium text-gray-800">
+          Description (optional)
         </label>
         <textarea
-          id="description"
-          name="description"
+          id={`${key}-description`}
           rows={2}
-          value={formData.description}
-          onChange={handleChange}
-          required
-          className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          value={values.description}
+          onChange={setField('description')}
           placeholder="Brief description of the department"
+          aria-invalid={errors.description ? 'true' : 'false'}
+          aria-describedby={errors.description ? `${key}-description-error` : undefined}
+          className={inputClass('description')}
         />
+        {errorText('description')}
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label htmlFor="serviceFee" className="block text-sm font-medium text-gray-700">
-            Service fee (KES)
-          </label>
-          <input
-            id="serviceFee"
-            name="serviceFee"
-            type="number"
-            min="0"
-            value={formData.serviceFee}
-            onChange={handleChange}
-            required
-            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            placeholder="1000"
-          />
-        </div>
-        <div>
-          <label htmlFor="icon" className="block text-sm font-medium text-gray-700">
-            Icon (emoji)
-          </label>
-          <input
-            id="icon"
-            name="icon"
-            type="text"
-            value={formData.icon}
-            onChange={handleChange}
-            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-            placeholder="🏥"
-          />
-        </div>
+      <div className="max-w-xs">
+        <label htmlFor={`${key}-fee`} className="block text-sm font-medium text-gray-800">
+          Consultation fee (KES)
+        </label>
+        <input
+          id={`${key}-fee`}
+          type="number"
+          min="0"
+          step="0.01"
+          inputMode="decimal"
+          value={values.fee}
+          onChange={setField('fee')}
+          placeholder="500"
+          aria-invalid={errors.fee ? 'true' : 'false'}
+          aria-describedby={errors.fee ? `${key}-fee-error` : undefined}
+          className={inputClass('fee')}
+        />
+        {errorText('fee')}
       </div>
 
       <div className="flex gap-2">
@@ -96,41 +122,41 @@ function DepartmentForm({ department, onSubmit, onCancel, isSubmitting }) {
           type="button"
           onClick={onCancel}
           disabled={isSubmitting}
-          className="flex-1 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+          className="flex-1 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
         >
           Cancel
         </button>
         <button
           type="submit"
           disabled={isSubmitting}
-          className="flex-1 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+          className="flex-1 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
         >
-          {isSubmitting ? 'Saving…' : department ? 'Update' : 'Create'}
+          {isSubmitting ? 'Saving...' : department ? 'Save changes' : 'Create department'}
         </button>
       </div>
     </form>
   );
 }
 
-export default function AdminDepartmentsPage() {
-  const { user } = useAuth();
+const byName = (a, b) => a.name.localeCompare(b.name);
 
+export default function AdminDepartmentsPage() {
   const [departments, setDepartments] = useState([]);
-  const [notice, setNotice] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [busy, setBusy] = useState(false);
 
-  const loadDepartments = useCallback(async () => {
+  const load = useCallback(async () => {
     setIsLoading(true);
     setError('');
-    setNotice(null);
+    setActionError('');
     try {
-      const { data, notice: fallbackNotice } = await getAdminDepartments();
-      setDepartments(asList(data, 'departments'));
-      setNotice(fallbackNotice);
+      const { data } = await getAdminDepartments();
+      setDepartments(data);
     } catch (err) {
       setError(err?.message || 'Could not load departments.');
       setDepartments([]);
@@ -140,70 +166,83 @@ export default function AdminDepartmentsPage() {
   }, []);
 
   useEffect(() => {
-    loadDepartments();
-  }, [loadDepartments]);
+    load();
+  }, [load]);
 
   const handleCreate = async (payload) => {
-    setIsSubmitting(true);
+    setBusy(true);
+    setActionError('');
     try {
       const { data } = await createDepartment(payload);
-      setDepartments((prev) => [...prev, data.department]);
+      setDepartments((prev) => [...prev, data].sort(byName));
       setShowForm(false);
     } catch (err) {
-      setError(err?.message || 'Could not create department.');
+      setActionError(err?.message || 'Could not create the department.');
     } finally {
-      setIsSubmitting(false);
+      setBusy(false);
     }
   };
 
   const handleUpdate = async (payload) => {
-    setIsSubmitting(true);
+    setBusy(true);
+    setActionError('');
     try {
       const { data } = await updateDepartment(editingId, payload);
-      setDepartments((prev) => prev.map((d) => (d.id === editingId ? data.department : d)));
+      setDepartments((prev) => prev.map((d) => (d.id === editingId ? data : d)).sort(byName));
       setEditingId(null);
     } catch (err) {
-      setError(err?.message || 'Could not update department.');
+      setActionError(err?.message || 'Could not update the department.');
     } finally {
-      setIsSubmitting(false);
+      setBusy(false);
     }
   };
 
-  const handleCancel = () => {
-    setShowForm(false);
-    setEditingId(null);
+  const handleDelete = async (id) => {
+    setBusy(true);
+    setActionError('');
+    try {
+      await deleteDepartment(id);
+      setDepartments((prev) => prev.filter((d) => d.id !== id));
+    } catch (err) {
+      // For example: the department still has doctors or consultations.
+      setActionError(err?.message || 'Could not delete the department.');
+    } finally {
+      setBusy(false);
+      setConfirmDeleteId(null);
+    }
   };
 
-  const handleEdit = (department) => {
-    setEditingId(department.id);
+  const closeForms = () => {
     setShowForm(false);
+    setEditingId(null);
+    setActionError('');
   };
 
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        {/* Header */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Manage departments</h1>
-            <p className="mt-1 text-sm text-gray-600">
-              Create and manage hospital departments and their service fees.
-            </p>
+            <p className="mt-1 text-sm text-gray-700">Create departments and set the consultation fee patients pay.</p>
           </div>
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={loadDepartments}
+              onClick={load}
               disabled={isLoading}
-              className="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-800 transition-colors hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60"
             >
-              {isLoading ? 'Refreshing…' : 'Refresh'}
+              {isLoading ? 'Refreshing...' : 'Refresh'}
             </button>
-            {!showForm && !editingId && (
+            {!showForm && editingId === null && (
               <button
                 type="button"
-                onClick={() => setShowForm(true)}
-                className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+                onClick={() => {
+                  setShowForm(true);
+                  setActionError('');
+                }}
+                className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
               >
                 + Add department
               </button>
@@ -211,95 +250,109 @@ export default function AdminDepartmentsPage() {
           </div>
         </div>
 
-        {/* Demo / fallback notice */}
-        {notice && (
-          <div className="mt-5 rounded-md border border-purple-200 bg-purple-50 p-3 text-sm text-purple-800">
-            {notice}
+        {actionError && (
+          <div role="alert" className="mt-5 flex items-start justify-between gap-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+            <span>{actionError}</span>
+            <button type="button" onClick={() => setActionError('')} className="font-medium underline">
+              Dismiss
+            </button>
           </div>
         )}
 
-        {/* Error */}
-        {error && (
-          <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4">
+        {showForm && (
+          <div className="mt-6">
+            <DepartmentForm onSubmit={handleCreate} onCancel={closeForms} isSubmitting={busy} />
+          </div>
+        )}
+
+        {isLoading && (
+          <div className="mt-6 space-y-3" role="status" aria-label="Loading departments">
+            {Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="animate-pulse rounded-lg border border-gray-200 bg-white p-4">
+                <div className="h-14 rounded bg-gray-100" />
+              </div>
+            ))}
+          </div>
+        )}
+
+        {!isLoading && error && (
+          <div role="alert" className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4">
             <p className="text-sm font-medium text-red-900">{error}</p>
             <button
               type="button"
-              onClick={loadDepartments}
-              className="mt-3 rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100"
+              onClick={load}
+              className="mt-3 rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-800 hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-500"
             >
               Try again
             </button>
           </div>
         )}
 
-        {/* Create form */}
-        {showForm && (
-          <div className="mt-6">
-            <DepartmentForm
-              onSubmit={handleCreate}
-              onCancel={handleCancel}
-              isSubmitting={isSubmitting}
-            />
-          </div>
-        )}
-
-        {/* Loading */}
-        {isLoading && (
-          <div className="mt-6 space-y-3">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="animate-pulse rounded-lg border border-gray-200 bg-white p-4">
-                <div className="h-16 rounded bg-gray-100" />
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Empty */}
         {!isLoading && !error && departments.length === 0 && !showForm && (
           <div className="mt-6 rounded-lg border border-dashed border-gray-300 bg-white p-10 text-center">
             <h3 className="text-base font-semibold text-gray-900">No departments yet</h3>
-            <p className="mt-1 text-sm text-gray-600">
-              Create your first department to get started.
-            </p>
+            <p className="mt-1 text-sm text-gray-700">Create the first department to get started.</p>
           </div>
         )}
 
-        {/* List */}
         {!isLoading && !error && departments.length > 0 && (
           <ul className="mt-6 space-y-3">
             {departments.map((department) => (
               <li key={department.id}>
                 {editingId === department.id ? (
-                  <DepartmentForm
-                    department={department}
-                    onSubmit={handleUpdate}
-                    onCancel={handleCancel}
-                    isSubmitting={isSubmitting}
-                  />
+                  <DepartmentForm department={department} onSubmit={handleUpdate} onCancel={closeForms} isSubmitting={busy} />
                 ) : (
                   <div className="rounded-lg border border-gray-200 bg-white p-4 transition-shadow hover:shadow-sm">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-2xl">{department.icon || '🏥'}</span>
-                          <h3 className="truncate text-sm font-semibold text-gray-900">
-                            {department.name}
-                          </h3>
-                        </div>
-                        <p className="mt-1 text-sm text-gray-600">{department.description}</p>
-                        <p className="mt-1 text-sm font-medium text-blue-600">
-                          {formatKES(department.serviceFee)} · {department.doctors?.length || 0} doctor
-                          {department.doctors?.length === 1 ? '' : 's'}
-                        </p>
+                        <h3 className="truncate text-sm font-semibold text-gray-900">{department.name}</h3>
+                        {department.description && <p className="mt-1 text-sm text-gray-800">{department.description}</p>}
+                        <p className="mt-1 text-sm font-medium text-blue-800">{formatKES(department.fee)} per consultation</p>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => handleEdit(department)}
-                        className="flex-shrink-0 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-                      >
-                        Edit
-                      </button>
+                      <div className="flex flex-shrink-0 flex-wrap gap-2">
+                        {confirmDeleteId === department.id ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(department.id)}
+                              disabled={busy}
+                              className="rounded-md bg-red-700 px-3 py-2 text-sm font-semibold text-white hover:bg-red-800 focus:outline-none focus:ring-2 focus:ring-red-600 focus:ring-offset-2 disabled:opacity-60"
+                            >
+                              {busy ? 'Deleting...' : 'Confirm delete'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              disabled={busy}
+                              className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingId(department.id);
+                                setShowForm(false);
+                                setActionError('');
+                              }}
+                              className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(department.id)}
+                              className="rounded-md border border-red-300 bg-white px-3 py-2 text-sm font-medium text-red-800 hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-500"
+                            >
+                              Delete
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}
