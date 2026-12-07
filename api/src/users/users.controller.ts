@@ -17,10 +17,31 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { UpdateDoctorProfileDto } from './dto/update-doctor-profile.dto';
 
 @Controller('users')
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
+
+  // PUBLIC VERIFIED DOCTOR DIRECTORY
+  @Get('doctors')
+  async getDoctorDirectory() {
+    return this.usersService.getDoctorDirectory();
+  }
+
+  // UPDATE THE LOGGED-IN DOCTOR'S PROFILE
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('DOCTOR')
+  @Patch('doctor/me')
+  async updateDoctorProfile(
+    @Req() req: { user: { id: number } },
+    @Body() updateDoctorProfileDto: UpdateDoctorProfileDto,
+  ) {
+    return this.usersService.updateDoctorProfile(
+      req.user.id,
+      updateDoctorProfileDto,
+    );
+  }
 
   // GET MY PROFILE
   @UseGuards(JwtAuthGuard)

@@ -4,13 +4,82 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Role } from '@prisma/client';
 
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { UpdateDoctorProfileDto } from './dto/update-doctor-profile.dto';
 
 @Injectable()
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async getDoctorDirectory() {
+    return this.prisma.user.findMany({
+      where: { role: Role.DOCTOR, verified: true },
+      select: {
+        id: true,
+        name: true,
+        specialty: true,
+        bio: true,
+        department: {
+          select: {
+            id: true,
+            name: true,
+            fee: true,
+          },
+        },
+      },
+      orderBy: { name: 'asc' },
+    });
+  }
+
+  async updateDoctorProfile(
+    userId: number,
+    updateDoctorProfileDto: UpdateDoctorProfileDto,
+  ) {
+    if (Object.keys(updateDoctorProfileDto).length === 0) {
+      throw new BadRequestException('Provide at least one field to update.');
+    }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, role: true },
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found.');
+    }
+    if (user.role !== Role.DOCTOR) {
+      throw new BadRequestException('Only doctor accounts can update a doctor profile.');
+    }
+
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        ...(updateDoctorProfileDto.name !== undefined && {
+          name: updateDoctorProfileDto.name.trim(),
+        }),
+        ...(updateDoctorProfileDto.specialty !== undefined && {
+          specialty: updateDoctorProfileDto.specialty.trim(),
+        }),
+        ...(updateDoctorProfileDto.bio !== undefined && {
+          bio: updateDoctorProfileDto.bio.trim(),
+        }),
+      },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        verified: true,
+        specialty: true,
+        bio: true,
+        departmentId: true,
+        createdAt: true,
+      },
+    });
+  }
 
   // GET MY PROFILE
   async getMyProfile(userId: number) {
