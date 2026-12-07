@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -18,6 +19,7 @@ import { ConsultationsService } from './consultations.service';
 import { CreateConsultationDto } from './dto/create-consultation.dto';
 import { QueueQueryDto } from './dto/queue-query.dto';
 import { SendMessageDto } from './dto/send-message.dto';
+import { UpdateCallLinkDto } from './dto/update-call-link.dto';
 import { UpdateStatusDto } from './dto/update-status.dto';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -66,5 +68,17 @@ export class ConsultationsController {
   @Patch(':id/status')
   updateStatus(@Param('id', ParseIntPipe) id: number, @Request() req, @Body() dto: UpdateStatusDto) {
     return this.service.updateStatus(id, req.user, dto);
+  }
+
+  @Roles(Role.DOCTOR)
+  @Patch(':id/call-link')
+  setCallLink(@Param('id', ParseIntPipe) id: number, @Request() req, @Body() dto: UpdateCallLinkDto) {
+    return this.service.setCallLink(id, req.user, dto);
+  }
+
+  @Roles(Role.DOCTOR)
+  @Delete(':id/call-link')
+  clearCallLink(@Param('id', ParseIntPipe) id: number, @Request() req) {
+    return this.service.clearCallLink(id, req.user);
   }
 }

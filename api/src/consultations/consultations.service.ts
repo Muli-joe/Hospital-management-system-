@@ -16,6 +16,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateConsultationDto } from './dto/create-consultation.dto';
 import { QueueQueryDto } from './dto/queue-query.dto';
 import { SendMessageDto } from './dto/send-message.dto';
+import { UpdateCallLinkDto } from './dto/update-call-link.dto';
 import { UpdateStatusDto } from './dto/update-status.dto';
 
 export interface AuthUser {
@@ -343,6 +344,37 @@ export class ConsultationsService {
     return this.prisma.consultation.update({
       where: { id },
       data: { status: to },
+      include: INCLUDE,
+    });
+  }
+
+  // ---------- virtual call link ----------
+
+  private assertAssignedDoctor(c: { doctorId: number | null }, user: AuthUser) {
+    if (user.role !== Role.DOCTOR || c.doctorId !== user.id) {
+      throw new ForbiddenException('Only the assigned doctor can manage the call link');
+    }
+  }
+
+  async setCallLink(id: number, user: AuthUser, dto: UpdateCallLinkDto) {
+    const c = await this.load(id);
+    this.assertAssignedDoctor(c, user);
+    if (c.status !== S.IN_PROGRESS) {
+      throw new BadRequestException('A call link can only be added while the consultation is in progress');
+    }
+    return this.prisma.consultation.update({
+      where: { id },
+      data: { virtualCallLink: dto.virtualCallLink },
+      include: INCLUDE,
+    });
+  }
+
+  async clearCallLink(id: number, user: AuthUser) {
+    const c = await this.load(id);
+    this.assertAssignedDoctor(c, user);
+    return this.prisma.consultation.update({
+      where: { id },
+      data: { virtualCallLink: null },
       include: INCLUDE,
     });
   }
