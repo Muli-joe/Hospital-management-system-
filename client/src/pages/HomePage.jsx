@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import DepartmentCard from '../components/DepartmentCard';
@@ -11,19 +12,182 @@ const AI_PROMPTS = [
   'What should I prepare before my consultation?',
 ];
 
-function DepartmentSkeleton() {
+const SERVICES = [
+  {
+    number: '01',
+    title: 'Online consultations',
+    description:
+      'Connect with a doctor remotely, share your symptoms and receive professional guidance.',
+    icon: 'consultation',
+  },
+  {
+    number: '02',
+    title: 'Digital prescriptions',
+    description:
+      'Access verified prescriptions online and keep your consultation records organised.',
+    icon: 'prescription',
+  },
+  {
+    number: '03',
+    title: 'Secure payments',
+    description:
+      'Manage consultation fees through the hospital payment process before your doctor review.',
+    icon: 'payment',
+  },
+];
+
+function Icon({ name, className = 'h-6 w-6' }) {
+  const paths = {
+    consultation: (
+      <>
+        <path d="M8 10h8M8 14h5" />
+        <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H7l-4 2v-6.5A7.5 7.5 0 1 1 20 11.5Z" />
+      </>
+    ),
+    prescription: (
+      <>
+        <path d="M8 3h6l5 5v13H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z" />
+        <path d="M14 3v5h5M9 13h7M9 17h5" />
+      </>
+    ),
+    payment: (
+      <>
+        <rect x="3" y="5" width="18" height="14" rx="2" />
+        <path d="M3 10h18M7 15h4" />
+      </>
+    ),
+    shield: (
+      <path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z" />
+    ),
+    arrow: <path d="M5 12h14m-6-6 6 6-6 6" />,
+    search: (
+      <>
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-4-4" />
+      </>
+    ),
+    sparkle: (
+      <>
+        <path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z" />
+        <path d="m19 15 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z" />
+      </>
+    ),
+    clock: (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v5l3 2" />
+      </>
+    ),
+    check: <path d="m5 12 4 4L19 6" />,
+    alert: (
+      <>
+        <path d="M12 9v4m0 4h.01" />
+        <path d="M10.3 3.9 2.6 17.2A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+      </>
+    ),
+  };
+
   return (
-    <div className="animate-pulse rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="flex gap-3">
-        <div className="h-12 w-12 rounded-xl bg-slate-100" />
-        <div className="flex-1 space-y-2">
-          <div className="h-4 w-2/3 rounded bg-slate-200" />
-          <div className="h-3 w-full rounded bg-slate-100" />
-          <div className="h-3 w-4/5 rounded bg-slate-100" />
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {paths[name]}
+    </svg>
+  );
+}
+
+function MedicalIllustration() {
+  return (
+    <div className="hero-visual" aria-label="Illustration representing online healthcare">
+      <div className="hero-visual-glow" />
+
+      <div className="hero-orbit hero-orbit-one" />
+      <div className="hero-orbit hero-orbit-two" />
+
+      <div className="hero-medical-cross">
+        <span />
+        <span />
+      </div>
+
+      <div className="hero-doctor-card">
+        <div className="doctor-illustration">
+          <div className="doctor-hair" />
+          <div className="doctor-face">
+            <span className="doctor-eye doctor-eye-left" />
+            <span className="doctor-eye doctor-eye-right" />
+            <span className="doctor-smile" />
+          </div>
+          <div className="doctor-neck" />
+          <div className="doctor-coat">
+            <span className="doctor-shirt" />
+            <span className="doctor-coat-line" />
+            <span className="doctor-stethoscope" />
+          </div>
+        </div>
+        <div className="doctor-card-caption">
+          <span className="doctor-status-dot" />
+          <span>Professional care, connected</span>
         </div>
       </div>
-      <div className="mt-5 h-10 rounded-xl bg-slate-100" />
-      <div className="mt-3 h-10 rounded-xl bg-slate-100" />
+
+      <div className="floating-care-card floating-care-top">
+        <span className="floating-icon">
+          <Icon name="shield" className="h-5 w-5" />
+        </span>
+        <span>
+          <strong>Care you can trust</strong>
+          <small>Patient-focused support</small>
+        </span>
+      </div>
+
+      <div className="floating-care-card floating-care-bottom">
+        <span className="floating-icon floating-icon-teal">
+          <Icon name="consultation" className="h-5 w-5" />
+        </span>
+        <span>
+          <strong>Online consultation</strong>
+          <small>Connect with your doctor</small>
+        </span>
+        <span className="floating-check">
+          <Icon name="check" className="h-4 w-4" />
+        </span>
+      </div>
+
+      <div className="hero-decoration-dot hero-decoration-dot-one" />
+      <div className="hero-decoration-dot hero-decoration-dot-two" />
+    </div>
+  );
+}
+
+function SectionHeading({ eyebrow, title, description, centered = false }) {
+  return (
+    <div className={centered ? 'section-heading text-center' : 'section-heading'}>
+      <span className="section-eyebrow">{eyebrow}</span>
+      <h2>{title}</h2>
+      {description && <p>{description}</p>}
+    </div>
+  );
+}
+
+function DepartmentSkeleton() {
+  return (
+    <div className="department-skeleton">
+      <div className="skeleton-heading">
+        <span />
+        <div>
+          <span />
+          <span />
+        </div>
+      </div>
+      <span className="skeleton-line" />
+      <span className="skeleton-button" />
     </div>
   );
 }
@@ -40,12 +204,16 @@ export default function HomePage() {
   const loadDepartments = useCallback(async () => {
     setIsLoading(true);
     setError('');
+
     try {
       const { data, notice: fallbackNotice } = await getDepartments();
       setDepartments(asList(data, 'departments'));
       setNotice(fallbackNotice);
     } catch (err) {
-      setError(err?.message || 'We could not load hospital departments. Please try again.');
+      setError(
+        err?.message ||
+          'We could not load hospital departments. Please try again.',
+      );
       setDepartments([]);
     } finally {
       setIsLoading(false);
@@ -65,339 +233,484 @@ export default function HomePage() {
         dept.name,
         dept.description,
         ...(dept.services || []),
-        ...(dept.doctors || []).map((d) => `${d.name} ${d.specialization || ''}`),
+        ...(dept.doctors || []).map(
+          (doctor) => `${doctor.name} ${doctor.specialization || ''}`,
+        ),
       ]
         .join(' ')
         .toLowerCase();
+
       return haystack.includes(term);
     });
   }, [departments, query]);
 
   const openAiHelper = (prompt) => {
-    window.dispatchEvent(new CustomEvent('ai-helper:toggle', { detail: { prompt } }));
+    window.dispatchEvent(
+      new CustomEvent('ai-helper:toggle', { detail: { prompt } }),
+    );
   };
 
-  const totalDoctors = departments.reduce((sum, d) => sum + (d.doctors?.length || 0), 0);
+  const totalDoctors = departments.reduce(
+    (sum, department) => sum + (department.doctors?.length || 0),
+    0,
+  );
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="hospital-home">
       {/* Hero */}
-      <section className="border-b border-slate-200 bg-slate-50">
-        <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8 lg:py-20">
-          <div className="mx-auto max-w-3xl text-center">
-            {/* Clinical badge */}
-            <div className="inline-flex items-center gap-2 rounded-full bg-teal-50 px-3.5 py-1.5 text-sm font-medium text-teal-800">
-              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-              </svg>
-              <span>{isAuthenticated && user ? `Welcome back, ${user.name.split(' ')[0]}` : 'Mji Bora Memorial Hospital'}</span>
+      <section className="premium-hero">
+        <div className="hero-background-shape hero-background-shape-one" />
+        <div className="hero-background-shape hero-background-shape-two" />
+
+        <div className="premium-container hero-layout">
+          <div className="hero-copy">
+            <div className="hero-kicker">
+              <span className="hero-kicker-icon">
+                <Icon name="shield" className="h-4 w-4" />
+              </span>
+              MedConnect Hospital
             </div>
 
-            {/* Main heading */}
-            <h1 className="mt-6 text-4xl font-bold leading-tight tracking-tight text-blue-900 sm:text-5xl">
-              Hospital care, extended online.
+            <h1>
+              Better healthcare.
+              <span>Closer to you.</span>
             </h1>
-            <p className="mt-4 text-base leading-relaxed text-slate-600 sm:text-lg">
-              Browse departments, chat with an assigned doctor about your symptoms, pay the service fee,
-              and receive verified prescriptions. If your case needs hands-on examination, your doctor will
-              recommend a physical hospital visit.
+
+            <p className="hero-description">
+              Your healthcare journey, made simpler. Explore hospital
+              departments, connect with doctors online and manage your
+              consultations in one convenient place.
             </p>
 
-            {/* CTAs */}
-            <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <div className="hero-actions">
               {isAuthenticated ? (
-                <Link
-                  to="/dashboard"
-                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-5 py-3 text-sm font-medium text-white shadow-sm transition-colors hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2"
-                >
+                <Link to="/dashboard" className="premium-button premium-button-primary">
                   Go to my dashboard
-                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
-                  </svg>
+                  <Icon name="arrow" className="h-4 w-4" />
                 </Link>
               ) : (
                 <>
-                  <Link
-                    to="/register"
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-teal-600 px-5 py-3 text-sm font-medium text-white shadow-sm transition-colors hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2"
-                  >
+                  <Link to="/register" className="premium-button premium-button-primary">
                     Get started
-                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
-                    </svg>
+                    <Icon name="arrow" className="h-4 w-4" />
                   </Link>
-                  <Link
-                    to="/login"
-                    className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-300 focus:ring-offset-2"
-                  >
+                  <Link to="/login" className="premium-button premium-button-secondary">
                     Sign in
                   </Link>
                 </>
               )}
             </div>
 
-            {/* Search */}
-            <div className="mx-auto mt-10 max-w-xl">
-              <label htmlFor="department-search" className="sr-only">
-                Search departments or services
-              </label>
-              <div className="relative">
-                <svg
-                  className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={2}
-                >
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" />
-                </svg>
-                <input
-                  id="department-search"
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search a department, service or symptom (e.g. rash, fever)"
-                  className="w-full rounded-xl border border-slate-300 bg-white py-3.5 pl-11 pr-4 text-sm text-slate-900 shadow-sm placeholder:text-slate-400 transition-colors focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
-                />
-              </div>
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-3 text-xs text-slate-500">
-                <span className="font-medium text-slate-700">{departments.length}</span>
-                <span>departments</span>
-                <span aria-hidden="true" className="text-slate-300">•</span>
-                {totalDoctors > 0 && (
-                  <>
-                    <span className="font-medium text-slate-700">{totalDoctors}</span>
-                <span>doctors available</span>
-                <span aria-hidden="true" className="text-slate-300">•</span>
-                  </>
-                )}
-                <Link to="/prescriptions/verify" className="font-medium text-teal-700 hover:text-teal-800 hover:underline">
-                  Verify a prescription
-                </Link>
-              </div>
+            <div className="hero-assurance">
+              <span>
+                <Icon name="check" className="h-4 w-4" />
+                Convenient access
+              </span>
+              <span>
+                <Icon name="check" className="h-4 w-4" />
+                Doctor-led care
+              </span>
+              <span>
+                <Icon name="check" className="h-4 w-4" />
+                Verified prescriptions
+              </span>
             </div>
+          </div>
 
-            {/* Quick-access strip */}
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-              <Link
-                to="/prescriptions/verify"
-                className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
-              >
-                <svg className="h-3.5 w-3.5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                </svg>
-                Prescription verification
-              </Link>
-              <button
-                type="button"
-                onClick={() => openAiHelper()}
-                className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-3.5 py-1.5 text-xs font-medium text-teal-800 transition-colors hover:bg-teal-100"
-              >
-                <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
-                </svg>
-                Service Navigator
-              </button>
-            </div>
+          <MedicalIllustration />
+        </div>
+
+        <div className="hero-bottom-line" />
+      </section>
+
+      {/* Quick information */}
+      <section className="trust-strip">
+        <div className="premium-container trust-strip-inner">
+          <div className="trust-item">
+            <span className="trust-icon">
+              <Icon name="consultation" />
+            </span>
+            <span>
+              <strong>Online consultations</strong>
+              <small>Connect with a doctor</small>
+            </span>
+          </div>
+
+          <div className="trust-divider" />
+
+          <div className="trust-item">
+            <span className="trust-icon">
+              <Icon name="prescription" />
+            </span>
+            <span>
+              <strong>Digital prescriptions</strong>
+              <small>Access verified records</small>
+            </span>
+          </div>
+
+          <div className="trust-divider" />
+
+          <div className="trust-item">
+            <span className="trust-icon">
+              <Icon name="shield" />
+            </span>
+            <span>
+              <strong>Doctor-led decisions</strong>
+              <small>Professional medical care</small>
+            </span>
           </div>
         </div>
       </section>
 
-      <main className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-        {/* Emergency red-flag guidance */}
-        <div className="mb-8 rounded-2xl border border-rose-300 bg-rose-50 p-4 sm:p-5">
-          <div className="flex items-start gap-3">
-            <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full bg-rose-100">
-              <svg className="h-5 w-5 text-rose-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-              </svg>
+      <main>
+        {/* Services */}
+        <section className="premium-section services-section" id="services">
+          <div className="premium-container">
+            <SectionHeading
+              eyebrow="OUR SERVICES"
+              title="Healthcare services, thoughtfully connected"
+              description="Access essential hospital services through one convenient online platform."
+              centered
+            />
+
+            <div className="services-grid">
+              {SERVICES.map((service) => (
+                <article className="service-card" key={service.number}>
+                  <div className="service-card-top">
+                    <span className="service-icon">
+                      <Icon name={service.icon} />
+                    </span>
+                    <span className="service-number">{service.number}</span>
+                  </div>
+                  <h3>{service.title}</h3>
+                  <p>{service.description}</p>
+                  <Link to="/register" className="service-link">
+                    Explore service
+                    <Icon name="arrow" className="h-4 w-4" />
+                  </Link>
+                </article>
+              ))}
             </div>
-            <div className="flex-1">
-              <h2 className="text-sm font-semibold text-rose-900">Emergency? Do not wait for an online reply.</h2>
-              <p className="mt-1 text-sm text-rose-800">
-                Chest pain, difficulty breathing, severe bleeding, sudden weakness or slurred speech,
-                confusion, or thoughts of self-harm need immediate attention. Call your local emergency
-                number (e.g. 999 / 112) or go straight to the nearest emergency department.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Fallback / demo notice */}
-        {notice && (
-          <div className="mb-6 flex items-start gap-2 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-teal-800">
-            <svg className="mt-0.5 h-4 w-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <span>{notice}</span>
-          </div>
-        )}
-
-        {/* AI Service Navigator */}
-        <section className="mb-10 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-            <div className="max-w-xl">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-teal-100">
-                  <svg className="h-4.5 w-4.5 text-teal-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z" />
-                  </svg>
-                </span>
-                <h2 className="text-base font-semibold text-blue-900">Not sure where to start?</h2>
-              </div>
-              <p className="mt-3 text-sm text-slate-600">
-                The assistant helps you find the right department and organise your symptom notes for the
-                doctor. It does <strong className="text-slate-900">not</strong> diagnose conditions or prescribe medication — only a
-                licensed doctor can do that.
-              </p>
-
-              {/* Non-diagnostic disclaimer */}
-              <div className="mt-3 rounded-xl border border-slate-200 bg-slate-100 p-3 text-xs text-slate-700">
-                <strong className="text-slate-900">Service navigation only.</strong> This tool helps you find the
-                right hospital department. It is not a substitute for professional medical advice, diagnosis, or treatment.
-              </div>
-
-              <div className="mt-4 flex flex-wrap gap-2">
-                {AI_PROMPTS.map((prompt) => (
-                  <button
-                    key={prompt}
-                    type="button"
-                    onClick={() => openAiHelper(prompt)}
-                    className="rounded-full bg-teal-50 px-3.5 py-1.5 text-sm font-medium text-teal-800 transition-colors hover:bg-teal-100"
-                  >
-                    {prompt}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => openAiHelper()}
-              className="inline-flex flex-shrink-0 items-center justify-center gap-2 rounded-xl bg-teal-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2"
-            >
-              Open Service Navigator
-            </button>
           </div>
         </section>
 
         {/* Departments */}
-        <section aria-labelledby="departments-heading">
-          <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <h2 id="departments-heading" className="text-xl font-bold text-blue-900">
-                Departments & services
-              </h2>
-              <p className="mt-1 text-sm text-slate-600">
-                Service fees are payable per consultation before the doctor reviews your case.
-              </p>
+        <section className="premium-section departments-section" id="departments">
+          <div className="premium-container">
+            <div className="departments-heading-row">
+              <SectionHeading
+                eyebrow="FIND THE RIGHT CARE"
+                title="Explore our departments"
+                description="Discover available hospital departments and the services they provide."
+              />
+
+              <Link to="/prescriptions/verify" className="text-link">
+                Verify a prescription
+                <Icon name="arrow" className="h-4 w-4" />
+              </Link>
             </div>
-            {!isLoading && !error && (
-              <p className="text-sm text-slate-500">
-                Showing <span className="font-medium text-slate-700">{filteredDepartments.length}</span> of{' '}
-                <span className="font-medium text-slate-700">{departments.length}</span>
+
+            <div className="department-search-wrap">
+              <Icon name="search" className="department-search-icon" />
+              <label htmlFor="department-search" className="sr-only">
+                Search departments or services
+              </label>
+              <input
+                id="department-search"
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search a department, service or symptom..."
+              />
+              <span className="department-search-count">
+                {departments.length} departments
+              </span>
+            </div>
+
+            {totalDoctors > 0 && (
+              <p className="department-result-summary">
+                {totalDoctors} doctors listed across available departments
               </p>
             )}
+
+            {notice && (
+              <div className="homepage-notice" role="status">
+                <Icon name="shield" className="h-4 w-4" />
+                <span>{notice}</span>
+              </div>
+            )}
+
+            {isLoading && (
+              <div className="departments-grid">
+                {[0, 1, 2].map((item) => (
+                  <DepartmentSkeleton key={item} />
+                ))}
+              </div>
+            )}
+
+            {!isLoading && error && (
+              <div className="homepage-state homepage-error">
+                <span className="state-icon">
+                  <Icon name="alert" />
+                </span>
+                <h3>Could not load departments</h3>
+                <p>{error}</p>
+                <button
+                  type="button"
+                  className="premium-button premium-button-primary"
+                  onClick={loadDepartments}
+                >
+                  Try again
+                </button>
+              </div>
+            )}
+
+            {!isLoading && !error && departments.length === 0 && (
+              <div className="homepage-state">
+                <h3>No departments published yet</h3>
+                <p>
+                  Once the hospital administrator adds departments, they will
+                  appear here.
+                </p>
+              </div>
+            )}
+
+            {!isLoading &&
+              !error &&
+              departments.length > 0 &&
+              filteredDepartments.length === 0 && (
+                <div className="homepage-state">
+                  <h3>No matches for “{query.trim()}”</h3>
+                  <p>
+                    Try another search term or ask the Service Navigator for
+                    help finding a department.
+                  </p>
+                  <div className="state-actions">
+                    <button
+                      type="button"
+                      className="premium-button premium-button-secondary"
+                      onClick={() => setQuery('')}
+                    >
+                      Clear search
+                    </button>
+                    <button
+                      type="button"
+                      className="premium-button premium-button-primary"
+                      onClick={() =>
+                        openAiHelper(
+                          `Which department handles "${query.trim()}"?`,
+                        )
+                      }
+                    >
+                      Ask Service Navigator
+                    </button>
+                  </div>
+                </div>
+              )}
+
+            {!isLoading && !error && filteredDepartments.length > 0 && (
+              <div className="departments-grid">
+                {filteredDepartments.map((department) => (
+                  <DepartmentCard
+                    key={department.id}
+                    department={department}
+                  />
+                ))}
+              </div>
+            )}
           </div>
-
-          {/* Loading */}
-          {isLoading && (
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {[0, 1, 2, 3, 4, 5].map((i) => (
-                <DepartmentSkeleton key={i} />
-              ))}
-            </div>
-          )}
-
-          {/* Error */}
-          {!isLoading && error && (
-            <div className="rounded-2xl border border-rose-200 bg-white p-8 text-center shadow-sm">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-100">
-                <svg className="h-6 w-6 text-rose-700" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-              </div>
-              <h3 className="mt-4 text-base font-semibold text-slate-900">Could not load departments</h3>
-              <p className="mx-auto mt-1 max-w-md text-sm text-slate-600">{error}</p>
-              <button
-                type="button"
-                onClick={loadDepartments}
-                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-teal-700"
-              >
-                Try again
-              </button>
-            </div>
-          )}
-
-          {/* Empty: no departments at all */}
-          {!isLoading && !error && departments.length === 0 && (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center shadow-sm">
-              <h3 className="text-base font-semibold text-slate-900">No departments published yet</h3>
-              <p className="mt-1 text-sm text-slate-600">
-                Once the hospital administrator adds departments, they will appear here.
-              </p>
-            </div>
-          )}
-
-          {/* Empty: search with no matches */}
-          {!isLoading && !error && departments.length > 0 && filteredDepartments.length === 0 && (
-            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center shadow-sm">
-              <h3 className="text-base font-semibold text-slate-900">
-                No matches for “{query.trim()}”
-              </h3>
-              <p className="mt-1 text-sm text-slate-600">
-                Try a different symptom or service, or ask the Service Navigator to point you to a department.
-              </p>
-              <div className="mt-5 flex flex-wrap justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setQuery('')}
-                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50"
-                >
-                  Clear search
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openAiHelper(`Which department handles "${query.trim()}"?`)}
-                  className="rounded-xl bg-teal-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-teal-700"
-                >
-                  Ask the Service Navigator
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Results */}
-          {!isLoading && !error && filteredDepartments.length > 0 && (
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-              {filteredDepartments.map((department) => (
-                <DepartmentCard key={department.id} department={department} />
-              ))}
-            </div>
-          )}
         </section>
 
         {/* How it works */}
-        <section className="mt-12 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-          <h2 className="text-xl font-bold text-blue-900">How an online consultation works</h2>
-          <p className="mt-1 text-sm text-slate-600">Four simple steps from symptom to prescription.</p>
-          <ol className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              { step: '1', title: 'Pick a department', body: 'Choose the service that matches your symptoms.' },
-              { step: '2', title: 'Pay the service fee', body: 'Secure checkout, with retry if payment fails.' },
-              { step: '3', title: 'Chat with your doctor', body: 'Share symptoms; a call may be enabled if needed.' },
-              { step: '4', title: 'Get your prescription', body: 'Verified, printable statement — or a physical visit recommendation.' },
-            ].map((item) => (
-              <li key={item.step} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-teal-600 text-sm font-bold text-white">
-                  {item.step}
+        <section className="premium-section process-section" id="how-it-works">
+          <div className="premium-container">
+            <SectionHeading
+              eyebrow="SIMPLE BY DESIGN"
+              title="Your healthcare journey in four steps"
+              description="A straightforward process that helps you access the right care."
+              centered
+            />
+
+            <div className="process-grid">
+              {[
+                {
+                  step: '01',
+                  title: 'Choose a department',
+                  body: 'Explore available services and select the department that best matches your needs.',
+                },
+                {
+                  step: '02',
+                  title: 'Complete payment',
+                  body: 'Pay the consultation fee through the available hospital payment process.',
+                },
+                {
+                  step: '03',
+                  title: 'Connect with a doctor',
+                  body: 'Share your symptoms and communicate with your assigned doctor.',
+                },
+                {
+                  step: '04',
+                  title: 'Receive your care plan',
+                  body: 'Access verified prescriptions or follow your doctor’s recommendation for an in-person visit.',
+                },
+              ].map((item, index) => (
+                <article className="process-card" key={item.step}>
+                  <div className="process-step-row">
+                    <span className="process-number">{item.step}</span>
+                    {index < 3 && <span className="process-connector" />}
+                  </div>
+                  <h3>{item.title}</h3>
+                  <p>{item.body}</p>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* AI Service Navigator */}
+        <section className="premium-section navigator-section" id="service-navigator">
+          <div className="premium-container">
+            <div className="navigator-panel">
+              <div className="navigator-decoration" />
+              <div className="navigator-content">
+                <span className="navigator-label">
+                  <Icon name="sparkle" className="h-4 w-4" />
+                  SERVICE NAVIGATOR
                 </span>
-                <h3 className="mt-3 text-sm font-semibold text-blue-900">{item.title}</h3>
-                <p className="mt-1 text-sm text-slate-600">{item.body}</p>
-              </li>
-            ))}
-          </ol>
+                <h2>Not sure where to start?</h2>
+                <p>
+                  Our AI Service Navigator can help you find a relevant
+                  department and organise your symptom notes before speaking
+                  with a doctor.
+                </p>
+
+                <div className="navigator-prompts">
+                  {AI_PROMPTS.map((prompt) => (
+                    <button
+                      type="button"
+                      key={prompt}
+                      onClick={() => openAiHelper(prompt)}
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  className="premium-button navigator-button"
+                  onClick={() => openAiHelper()}
+                >
+                  Open Service Navigator
+                  <Icon name="arrow" className="h-4 w-4" />
+                </button>
+
+                <p className="navigator-disclaimer">
+                  This tool provides service navigation only. It does not
+                  diagnose conditions or prescribe medication and is not a
+                  substitute for professional medical advice.
+                </p>
+              </div>
+
+              <div className="navigator-art" aria-hidden="true">
+                <div className="navigator-art-circle">
+                  <Icon name="sparkle" className="h-14 w-14" />
+                </div>
+                <div className="navigator-art-orbit" />
+                <span className="navigator-art-dot" />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Emergency guidance */}
+        <section className="premium-container emergency-section">
+          <div className="emergency-panel">
+            <span className="emergency-icon">
+              <Icon name="alert" />
+            </span>
+            <div>
+              <h2>Experiencing a medical emergency?</h2>
+              <p>
+                Do not wait for an online reply. Chest pain, difficulty
+                breathing, severe bleeding, sudden weakness or slurred speech,
+                confusion, or thoughts of self-harm require immediate attention.
+                Call your local emergency number (e.g. 999 / 112) or go
+                straight to the nearest emergency department.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Prescription verification callout */}
+        <section className="premium-container verification-section">
+          <div className="verification-panel">
+            <div>
+              <span className="section-eyebrow">PRESCRIPTION CHECK</span>
+              <h2>Have a prescription to verify?</h2>
+              <p>
+                Use our public verification page to check a prescription
+                without signing in.
+              </p>
+            </div>
+            <Link
+              to="/prescriptions/verify"
+              className="premium-button premium-button-light"
+            >
+              Verify prescription
+              <Icon name="arrow" className="h-4 w-4" />
+            </Link>
+          </div>
         </section>
       </main>
+
+      {/* Footer */}
+      <footer className="premium-footer" id="contact">
+        <div className="premium-container footer-main">
+          <div className="footer-brand">
+            <Link to="/" className="footer-logo">
+              <span className="footer-logo-mark">+</span>
+              <span>
+                <strong>MedConnect Hospital</strong>
+                <small>Online healthcare services</small>
+              </span>
+            </Link>
+            <p>
+              Connecting patients with hospital services through a convenient
+              online experience.
+            </p>
+          </div>
+
+          <div className="footer-links">
+            <h3>Explore</h3>
+            <a href="#services">Our services</a>
+            <a href="#departments">Departments</a>
+            <a href="#how-it-works">How it works</a>
+          </div>
+
+          <div className="footer-links">
+            <h3>Patient resources</h3>
+            <Link to="/login">Patient sign in</Link>
+            <Link to="/register">Create an account</Link>
+            <Link to="/prescriptions/verify">Verify prescription</Link>
+          </div>
+
+          <div className="footer-links">
+            <h3>Need assistance?</h3>
+            <button type="button" onClick={() => openAiHelper()}>
+              Open Service Navigator
+            </button>
+            <span>For emergencies, visit your nearest emergency department.</span>
+          </div>
+        </div>
+
+        <div className="premium-container footer-bottom">
+          <span>
+            © {new Date().getFullYear()} MedConnect Hospital.
+          </span>
+          <span>Healthcare access, made simpler.</span>
+        </div>
+      </footer>
     </div>
   );
 }

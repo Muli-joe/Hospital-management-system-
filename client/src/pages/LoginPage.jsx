@@ -1,229 +1,311 @@
+
 import { useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import FormField from '../components/FormField.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { getErrorMessage } from '../utils/errors.js';
 import { roleHome } from '../utils/roleHome.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function validate({ email, password }) {
+function validate(form) {
   const errors = {};
-  if (!email.trim()) errors.email = 'Email is required.';
-  else if (!EMAIL_RE.test(email.trim())) errors.email = 'Enter a valid email address.';
-  if (!password) errors.password = 'Password is required.';
-  else if (password.length < 8) errors.password = 'Password must be at least 8 characters.';
+
+  if (!form.email.trim()) {
+    errors.email = 'Email is required.';
+  } else if (!EMAIL_RE.test(form.email.trim())) {
+    errors.email = 'Enter a valid email address.';
+  }
+
+  if (!form.password) {
+    errors.password = 'Password is required.';
+  } else if (form.password.length < 8) {
+    errors.password = 'Password must be at least 8 characters.';
+  }
+
   return errors;
 }
 
 export default function LoginPage() {
   const { user, login } = useAuth();
   const location = useLocation();
-  const from = location.state?.from?.pathname;
 
-  const [form, setForm] = useState({ email: '', password: '' });
+  const from = location.state?.from?.pathname;
+  const redirectMessage = location.state?.message;
+
+  const [form, setForm] = useState({
+    email: '',
+    password: '',
+  });
+
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
-  // Already logged in (or just logged in): go back where they came from, or to their home page.
-  if (user) return <Navigate to={from || roleHome(user.role)} replace />;
+  if (user) {
+    return <Navigate to={from || roleHome(user.role)} replace />;
+  }
 
-  const onChange = (e) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
+  const handleChange = (event) => {
+    const { name, value } = event.target;
 
-  async function onSubmit(e) {
-    e.preventDefault();
-    const found = validate(form);
-    setErrors(found);
+    setForm((current) => ({
+      ...current,
+      [name]: value,
+    }));
+
+    setErrors((current) => ({
+      ...current,
+      [name]: '',
+    }));
+
     setServerError('');
-    if (Object.keys(found).length) return;
+  };
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+
+    const validationErrors = validate(form);
+    setErrors(validationErrors);
+    setServerError('');
+
+    if (Object.keys(validationErrors).length > 0) {
+      return;
+    }
 
     setSubmitting(true);
+
     try {
-      await login({ email: email.trim(), password });
-      // Redirect happens via the useEffect above after user state updates
-    } catch (err) {
-      setServerError(getErrorMessage(err, 'Could not log in. Please try again.'));
+      await login({
+        email: form.email.trim(),
+        password: form.password,
+      });
+    } catch (error) {
+      setServerError(
+        getErrorMessage(error, 'Could not log in. Please check your details and try again.')
+      );
       setSubmitting(false);
     }
   }
 
   return (
     <div className="flex min-h-screen bg-gray-50">
-      {/* Left: Branding Panel (hidden on mobile) */}
-      <div className="hidden w-1/2 flex-col justify-between bg-gradient-to-br from-blue-600 to-blue-800 p-12 text-white lg:flex">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/20 backdrop-blur">
-              <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
-              </svg>
+      {/* Branding panel */}
+      <div className="hidden w-1/2 flex-col justify-between bg-gradient-to-br from-teal-700 via-teal-800 to-slate-900 p-12 text-white lg:flex">
+        <Link to="/" className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/15 backdrop-blur">
+            <svg
+              className="h-6 w-6"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2.5}
+              aria-hidden="true"
+            >
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+          </div>
+          <div>
+            <span className="block text-lg font-bold">
+              MedConnect Hospital
+            </span>
+            <span className="text-xs text-teal-100">
+              Online healthcare services
+            </span>
+          </div>
+        </Link>
+
+        <div className="max-w-lg space-y-6">
+          <span className="inline-flex rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold tracking-wide text-teal-100">
+            YOUR HEALTH, OUR PRIORITY
+          </span>
+
+          <h1 className="text-4xl font-bold leading-tight xl:text-5xl">
+            Healthcare that fits into your life.
+          </h1>
+
+          <p className="max-w-md text-base leading-7 text-teal-50">
+            Access consultations, communicate with healthcare professionals,
+            receive prescriptions and manage your healthcare journey through
+            one convenient platform.
+          </p>
+
+          <div className="grid grid-cols-2 gap-4 pt-4">
+            <div className="rounded-xl border border-white/15 bg-white/10 p-4">
+              <p className="text-sm font-semibold">Convenient care</p>
+              <p className="mt-1 text-xs leading-5 text-teal-100">
+                Access healthcare services online.
+              </p>
             </div>
-            <span className="text-xl font-bold">MedConnect</span>
+            <div className="rounded-xl border border-white/15 bg-white/10 p-4">
+              <p className="text-sm font-semibold">Secure access</p>
+              <p className="mt-1 text-xs leading-5 text-teal-100">
+                Your account is protected by authentication.
+              </p>
+            </div>
           </div>
         </div>
 
-        <div className="space-y-6">
-          <h1 className="text-4xl font-bold leading-tight">
-            Your health,<br />accessible anywhere.
-          </h1>
-          <p className="text-lg text-blue-100">
-            Browse departments, chat with doctors, receive verified prescriptions, and get the care you need — all from one secure platform.
-          </p>
-        </div>
-
-        <p className="text-sm text-blue-200">
-          © 2026 MedConnect System
+        <p className="text-xs text-teal-100">
+          © 2026 MedConnect Hospital
         </p>
       </div>
 
-      {/* Right: Login Form */}
-      <div className="flex w-full items-center justify-center p-6 lg:w-1/2">
+      {/* Login form */}
+      <div className="flex w-full items-center justify-center px-6 py-12 lg:w-1/2">
         <div className="w-full max-w-md">
-          {/* Mobile brand header */}
-          <div className="mb-8 flex items-center gap-2 lg:hidden">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-600 text-white">
-              <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+          {/* Mobile brand */}
+          <Link to="/" className="mb-10 flex items-center gap-3 lg:hidden">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-600 text-white">
+              <svg
+                className="h-6 w-6"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2.5}
+                aria-hidden="true"
+              >
                 <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
               </svg>
             </div>
-            <span className="text-xl font-bold text-gray-900">MedConnect</span>
-          </div>
+            <div>
+              <span className="block text-base font-bold text-gray-900">
+                MedConnect Hospital
+              </span>
+              <span className="text-xs text-gray-500">
+                Online healthcare services
+              </span>
+            </div>
+          </Link>
 
           <div className="mb-8">
-            <h2 className="text-2xl font-bold text-gray-900">Welcome back</h2>
-            <p className="mt-2 text-sm text-gray-600">
-              Sign in to access your consultations and prescriptions.
+            <p className="mb-2 text-xs font-bold uppercase tracking-widest text-teal-700">
+              Welcome back
+            </p>
+            <h2 className="text-3xl font-bold tracking-tight text-gray-900">
+              Sign in to your account
+            </h2>
+            <p className="mt-2 text-sm leading-6 text-gray-600">
+              Enter your account details to continue to your healthcare dashboard.
             </p>
           </div>
 
-          {/* Redirect message banner (e.g., session expired) */}
           {redirectMessage && (
-            <div className="mb-4 flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-              <svg className="mt-0.5 h-4 w-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-              </svg>
-              <span>{redirectMessage}</span>
+            <div
+              className="mb-5 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-800"
+              role="status"
+            >
+              {redirectMessage}
             </div>
           )}
 
-          {/* Form-level error */}
-          {formError && (
-            <div className="mb-4 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-              <svg className="mt-0.5 h-4 w-4 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <span>{formError}</span>
-            </div>
-          )}
-
-          {/* Demo mode hint */}
-          {isMockMode && (
-            <div className="mb-4 rounded-md border border-purple-200 bg-purple-50 p-3 text-xs text-purple-800">
-              <strong>Demo Mode Active:</strong> Use any email/password to log in.
+          {serverError && (
+            <div
+              className="mb-5 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+              role="alert"
+            >
+              {serverError}
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-            {/* Email Field */}
+            {/* Email */}
             <div>
-              <label htmlFor="email" className="mb-1.5 block text-sm font-medium text-gray-700">
+              <label
+                htmlFor="email"
+                className="mb-1.5 block text-sm font-semibold text-gray-700"
+              >
                 Email address
               </label>
               <input
                 id="email"
+                name="email"
                 type="email"
                 autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                aria-invalid={!!fieldErrors.email}
-                aria-describedby={fieldErrors.email ? 'email-error' : undefined}
-                className={`block w-full rounded-md border px-3 py-2 text-sm shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-offset-0 ${
-                  fieldErrors.email
-                    ? 'border-red-300 focus:border-red-500 focus:ring-red-200'
-                    : 'border-gray-300 focus:border-blue-500 focus:ring-blue-200'
+                value={form.email}
+                onChange={handleChange}
+                aria-invalid={!!errors.email}
+                className={`block w-full rounded-lg border px-4 py-3 text-sm outline-none transition focus:ring-2 ${
+                  errors.email
+                    ? 'border-red-300 focus:border-red-500 focus:ring-red-100'
+                    : 'border-gray-300 focus:border-teal-500 focus:ring-teal-100'
                 }`}
                 placeholder="you@example.com"
-                disabled={isLoading}
+                disabled={submitting}
               />
-              {fieldErrors.email && (
-                <p id="email-error" className="mt-1 text-xs text-red-600" role="alert">
-                  {fieldErrors.email}
+              {errors.email && (
+                <p className="mt-1 text-xs text-red-600" role="alert">
+                  {errors.email}
                 </p>
               )}
             </div>
 
-            {/* Password Field */}
+            {/* Password */}
             <div>
-              <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-gray-700">
+              <label
+                htmlFor="password"
+                className="mb-1.5 block text-sm font-semibold text-gray-700"
+              >
                 Password
               </label>
+
               <div className="relative">
                 <input
                   id="password"
+                  name="password"
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  aria-invalid={!!fieldErrors.password}
-                  aria-describedby={fieldErrors.password ? 'password-error' : undefined}
-                  className={`block w-full rounded-md border px-3 py-2 pr-10 text-sm shadow-sm transition-colors focus:outline-none focus:ring-2 focus:ring-offset-0 ${
-                    fieldErrors.password
-                      ? 'border-red-300 focus:border-red-500 focus:ring-red-200'
-                      : 'border-gray-300 focus:border-blue-500 focus:ring-blue-200'
+                  value={form.password}
+                  onChange={handleChange}
+                  aria-invalid={!!errors.password}
+                  className={`block w-full rounded-lg border px-4 py-3 pr-16 text-sm outline-none transition focus:ring-2 ${
+                    errors.password
+                      ? 'border-red-300 focus:border-red-500 focus:ring-red-100'
+                      : 'border-gray-300 focus:border-teal-500 focus:ring-teal-100'
                   }`}
-                  placeholder="••••••••"
-                  disabled={isLoading}
+                  placeholder="Enter your password"
+                  disabled={submitting}
                 />
+
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-gray-500 hover:text-gray-700"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-teal-700"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  tabIndex={-1}
                 >
-                  {showPassword ? (
-                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
-                    </svg>
-                  ) : (
-                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                    </svg>
-                  )}
+                  {showPassword ? 'Hide' : 'Show'}
                 </button>
               </div>
-              {fieldErrors.password && (
-                <p id="password-error" className="mt-1 text-xs text-red-600" role="alert">
-                  {fieldErrors.password}
+
+              {errors.password && (
+                <p className="mt-1 text-xs text-red-600" role="alert">
+                  {errors.password}
                 </p>
               )}
             </div>
 
             <button
               type="submit"
-              disabled={isLoading}
-              className="flex w-full items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={submitting}
+              className="flex w-full items-center justify-center rounded-lg bg-teal-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {isLoading ? (
-                <>
-                  <svg className="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                  </svg>
-                  Signing in...
-                </>
-              ) : (
-                'Sign in'
-              )}
+              {submitting ? 'Signing in...' : 'Sign in'}
             </button>
           </form>
 
-          <p className="mt-6 text-center text-sm text-gray-600">
+          <p className="mt-7 text-center text-sm text-gray-600">
             Don't have an account?{' '}
-            <Link to="/register" className="font-medium text-blue-600 hover:text-blue-700">
-              Create one
+            <Link
+              to="/register"
+              className="font-semibold text-teal-700 hover:text-teal-800"
+            >
+              Create an account
+            </Link>
+          </p>
+
+          <p className="mt-5 text-center text-xs text-gray-400">
+            <Link to="/" className="hover:text-teal-700">
+              Return to homepage
             </Link>
           </p>
         </div>

@@ -1,3 +1,4 @@
+
 import {
   BadRequestException,
   ForbiddenException,
@@ -5,7 +6,11 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import { ConsultationStatus, Role } from '@prisma/client';
+import {
+  ConsultationStatus,
+  PaymentStatus,
+  Role,
+} from '@prisma/client';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePrescriptionDto } from './dto/create-prescription.dto';
@@ -25,24 +30,33 @@ export interface AuthUser {
   role: Role | string;
 }
 
-// Code format: <8 hex salt>-<16 hex HMAC>, e.g. A1B2C3D4-0F1E2D3C4B5A6978
 export const CODE_PATTERN = /^[A-F0-9]{8}-[A-F0-9]{16}$/;
 
-// JSON with sorted keys, so the same record always serialises the same way.
 export function canonicalStringify(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalStringify).join(',')}]`;
+  if (Array.isArray(value)) {
+    return `[${value.map(canonicalStringify).join(',')}]`;
+  }
+
   if (value && typeof value === 'object') {
     const obj = value as Record<string, unknown>;
+
     return `{${Object.keys(obj)
       .sort()
-      .map((k) => `${JSON.stringify(k)}:${canonicalStringify(obj[k])}`)
+      .map(
+        (k) =>
+          `${JSON.stringify(k)}:${canonicalStringify(obj[k])}`,
+      )
       .join(',')}}`;
   }
+
   return JSON.stringify(value ?? null);
 }
 
-// Deterministic for the same record, salt and secret.
-export function generateVerificationCode(record: CodeRecord, salt: string, secret: string): string {
+export function generateVerificationCode(
+  record: CodeRecord,
+  salt: string,
+  secret: string,
+): string {
   const payload = canonicalStringify({
     consultationId: record.consultationId,
     doctorId: record.doctorId,
@@ -53,7 +67,13 @@ export function generateVerificationCode(record: CodeRecord, salt: string, secre
     issuedAt: record.issuedAt.toISOString(),
     salt,
   });
-  const mac = createHmac('sha256', secret).update(payload).digest('hex').toUpperCase().slice(0, 16);
+
+  const mac = createHmac('sha256', secret)
+    .update(payload)
+    .digest('hex')
+    .toUpperCase()
+    .slice(0, 16);
+
   return `${salt}-${mac}`;
 }
 
@@ -63,25 +83,51 @@ export class PrescriptionsService {
 
   private secret(): string {
     const secret = process.env.JWT_SECRET;
-    if (!secret) throw new InternalServerErrorException('Server is not configured for prescriptions');
+
+    if (!secret) {
+      throw new InternalServerErrorException(
+        'Server is not configured for prescriptions',
+      );
+    }
+
     return secret;
   }
 
-  // Doctor-only (enforced in the controller). Only the assigned doctor may issue.
+  // Doctor-only. Only the assigned doctor may issue,
+  // and payment must be confirmed.
   async issue(doctor: AuthUser, dto: CreatePrescriptionDto) {
     const consultation = await this.prisma.consultation.findUnique({
       where: { id: dto.consultationId },
+      include: {
+        payment: { select: { status: true } },
+      },
     });
-    if (!consultation) throw new NotFoundException('Consultation not found');
-    if (consultation.doctorId !== doctor.id) {
-      throw new ForbiddenException('Only the assigned doctor can issue a prescription');
+
+    if (!consultation) {
+      throw new NotFoundException('Consultation not found');
     }
+
+    if (consultation.doctorId !== doctor.id) {
+      throw new ForbiddenException(
+        'Only the assigned doctor can issue a prescription',
+      );
+    }
+
     if (consultation.status === ConsultationStatus.CANCELLED) {
-      throw new BadRequestException('A prescription cannot be issued for a cancelled consultation');
+      throw new BadRequestException(
+        'A prescription cannot be issued for a cancelled consultation',
+      );
+    }
+
+    if (consultation.payment?.status !== PaymentStatus.PAID) {
+      throw new ForbiddenException(
+        'Payment must be confirmed before issuing a prescription',
+      );
     }
 
     const issuedAt = new Date();
     const salt = randomBytes(4).toString('hex').toUpperCase();
+
     const verificationCode = generateVerificationCode(
       {
         consultationId: consultation.id,
@@ -109,14 +155,19 @@ export class PrescriptionsService {
     });
   }
 
-  // Patients see their own, doctors see the ones they issued.
+  // Patients see their own prescriptions; doctors see the ones they issued.
   async findMine(user: AuthUser) {
     const where =
-      user.role === Role.DOCTOR ? { doctorId: user.id } : { consultation: { patientId: user.id } };
+      user.role === Role.DOCTOR
+        ? { doctorId: user.id }
+        : { consultation: { patientId: user.id } };
+
     return this.prisma.prescription.findMany({
       where,
       orderBy: { issuedAt: 'desc' },
-      include: { doctor: { select: { id: true, name: true } } },
+      include: {
+        doctor: { select: { id: true, name: true } },
+      },
     });
   }
 
@@ -125,34 +176,64 @@ export class PrescriptionsService {
       where: { id },
       include: {
         doctor: { select: { id: true, name: true } },
-        consultation: { select: { patientId: true, patient: { select: { id: true, name: true } } } },
+        consultation: {
+          select: {
+            patientId: true,
+            patient: { select: { id: true, name: true } },
+          },
+        },
       },
     });
-    if (!prescription) throw new NotFoundException('Prescription not found');
-    if (prescription.consultation.patientId !== user.id && prescription.doctorId !== user.id) {
-      throw new ForbiddenException('You do not have access to this prescription');
+
+    if (!prescription) {
+      throw new NotFoundException('Prescription not found');
     }
+
+    if (
+      prescription.consultation.patientId !== user.id &&
+      prescription.doctorId !== user.id
+    ) {
+      throw new ForbiddenException(
+        'You do not have access to this prescription',
+      );
+    }
+
     return prescription;
   }
 
-  // Public. Returns minimal, non-sensitive data. Unknown, malformed or tampered codes all
-  // give the same 404 so the endpoint reveals nothing.
+  // Public verification endpoint. Returns minimal, non-sensitive data.
   async verify(code: string) {
-    const invalid = () => new NotFoundException({ valid: false, message: 'Prescription not found' });
+    const invalid = () =>
+      new NotFoundException({
+        valid: false,
+        message: 'Prescription not found',
+      });
+
     const normalised = (code || '').trim().toUpperCase();
-    if (!CODE_PATTERN.test(normalised)) throw invalid();
+
+    if (!CODE_PATTERN.test(normalised)) {
+      throw invalid();
+    }
 
     const record = await this.prisma.prescription.findUnique({
       where: { verificationCode: normalised },
       include: {
         doctor: { select: { name: true } },
-        consultation: { select: { patientId: true, department: { select: { name: true } } } },
+        consultation: {
+          select: {
+            patientId: true,
+            department: { select: { name: true } },
+          },
+        },
       },
     });
-    if (!record) throw invalid();
 
-    // Recompute from the stored record to detect tampering in the database.
+    if (!record) {
+      throw invalid();
+    }
+
     const salt = normalised.split('-')[0];
+
     const expected = generateVerificationCode(
       {
         consultationId: record.consultationId,
@@ -166,9 +247,13 @@ export class PrescriptionsService {
       salt,
       this.secret(),
     );
+
     const a = Buffer.from(expected);
     const b = Buffer.from(normalised);
-    if (a.length !== b.length || !timingSafeEqual(a, b)) throw invalid();
+
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      throw invalid();
+    }
 
     return {
       valid: true,
@@ -178,5 +263,5 @@ export class PrescriptionsService {
     };
   }
 
-  // Prescriptions are immutable: there is intentionally no update or delete method.
+  // Prescriptions are immutable: no update or delete method.
 }
