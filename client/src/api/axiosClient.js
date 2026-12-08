@@ -1,3 +1,4 @@
+
 import axios from 'axios';
 
 export const TOKEN_KEY = 'token';
@@ -7,26 +8,46 @@ const axiosClient = axios.create({
   baseURL: import.meta.env.VITE_API_URL,
 });
 
-// Attach the JWT to every request.
+// Attach the current JWT to each request.
+// Also remember which token was used for this particular request.
 axiosClient.interceptors.request.use((config) => {
   const token = localStorage.getItem(TOKEN_KEY);
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+
+  config._authToken = token;
+
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  } else {
+    delete config.headers.Authorization;
+  }
+
   return config;
 });
 
-// On 401 (expired or invalid token) clear the session and tell AuthContext to log out.
-// Login/register attempts are skipped, because a 401 there just means "wrong credentials".
+// Handle unauthorized responses without clearing a newer session.
 axiosClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    const url = error.config?.url ?? '';
-    const isAuthAttempt = url.startsWith('/auth/login') || url.startsWith('/auth/register');
+    const config = error.config;
+    const url = config?.url ?? '';
+
+    const isAuthAttempt =
+      url.startsWith('/auth/login') ||
+      url.startsWith('/auth/register');
+
     if (error.response?.status === 401 && !isAuthAttempt) {
-      localStorage.removeItem(TOKEN_KEY);
-      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+      const requestToken = config?._authToken;
+      const currentToken = localStorage.getItem(TOKEN_KEY);
+
+      // Only invalidate the session if the failed request
+      // belongs to the session that is currently active.
+      if (requestToken && requestToken === currentToken) {
+        window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+      }
     }
+
     return Promise.reject(error);
-  },
+  }
 );
 
 export default axiosClient;

@@ -26,10 +26,9 @@ function validate(form) {
 }
 
 export default function LoginPage() {
-  const { user, login } = useAuth();
+  const { user, login, loading } = useAuth();
   const location = useLocation();
 
-  const from = location.state?.from?.pathname;
   const redirectMessage = location.state?.message;
 
   const [form, setForm] = useState({
@@ -42,8 +41,18 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
+  if (loading) {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-gray-50">
+      <p className="text-sm font-medium text-gray-600">
+        Checking your session...
+      </p>
+    </div>
+  );
+}
+
   if (user) {
-    return <Navigate to={from || roleHome(user.role)} replace />;
+    return <Navigate to={roleHome(user.role)} replace />;
   }
 
   const handleChange = (event) => {

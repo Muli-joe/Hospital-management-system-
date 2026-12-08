@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 
@@ -20,28 +21,68 @@ export function AuthProvider({ children }) {
   const navigate = useNavigate();
 
   const [user, setUser] = useState(null);
-
-  // Restore the saved session when the application loads.
   const [loading, setLoading] = useState(
     () => !!localStorage.getItem(TOKEN_KEY)
   );
 
+  // Each new authentication operation invalidates older requests.
+  const sessionVersion = useRef(0);
+
+  // Restore the saved session when the application loads.
   useEffect(() => {
-    if (!localStorage.getItem(TOKEN_KEY)) return;
+    const token = localStorage.getItem(TOKEN_KEY);
+    const currentVersion = ++sessionVersion.current;
+
+    if (!token) {
+      setUser(null);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
 
     axiosClient
       .get('/auth/me')
-      .then(({ data }) => setUser(data))
-      .catch(() => {
-        localStorage.removeItem(TOKEN_KEY);
+      .then(({ data }) => {
+        const sessionIsStillCurrent =
+          sessionVersion.current === currentVersion &&
+          localStorage.getItem(TOKEN_KEY) === token;
+
+        if (sessionIsStillCurrent) {
+          setUser(data);
+        }
       })
-      .finally(() => setLoading(false));
+      .catch(() => {
+        const sessionIsStillCurrent =
+          sessionVersion.current === currentVersion &&
+          localStorage.getItem(TOKEN_KEY) === token;
+
+        if (sessionIsStillCurrent) {
+          localStorage.removeItem(TOKEN_KEY);
+          setUser(null);
+        }
+      })
+      .finally(() => {
+        if (sessionVersion.current === currentVersion) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      // Prevent this request from updating state after unmount.
+      if (sessionVersion.current === currentVersion) {
+        sessionVersion.current++;
+      }
+    };
   }, []);
 
   // Handle expired or invalid authentication tokens.
   useEffect(() => {
     const onUnauthorized = () => {
+      sessionVersion.current++;
+      localStorage.removeItem(TOKEN_KEY);
       setUser(null);
+      setLoading(false);
       navigate('/login', { replace: true });
     };
 
@@ -52,47 +93,83 @@ export function AuthProvider({ children }) {
     };
   }, [navigate]);
 
-  // Save the authenticated user's session.
-  const saveSession = useCallback(({ accessToken, user: nextUser }) => {
-    localStorage.setItem(TOKEN_KEY, accessToken);
-    setUser(nextUser);
-
-    return nextUser;
+  // Clear the previous session before starting a new one.
+  const clearSession = useCallback(() => {
+    sessionVersion.current++;
+    localStorage.removeItem(TOKEN_KEY);
+    setUser(null);
   }, []);
 
-  // Login accepts an object: { email, password }.
+  // Login accepts: { email, password }.
   const login = useCallback(
     async ({ email, password }) => {
-      const { data } = await axiosClient.post('/auth/login', {
-        email: email.trim(),
-        password,
-      });
+      clearSession();
 
-      return saveSession(data);
+      const currentVersion = sessionVersion.current;
+      setLoading(true);
+
+      try {
+        const { data } = await axiosClient.post('/auth/login', {
+          email: email.trim(),
+          password,
+        });
+
+        if (sessionVersion.current !== currentVersion) {
+          throw new Error('Login was cancelled by a newer session operation.');
+        }
+
+        localStorage.setItem(TOKEN_KEY, data.accessToken);
+        setUser(data.user);
+
+        return data.user;
+      } finally {
+        if (sessionVersion.current === currentVersion) {
+          setLoading(false);
+        }
+      }
     },
-    [saveSession]
+    [clearSession]
   );
 
-  // Registration accepts an object: { name, email, password, role }.
+  // Registration creates an account but does not log the user in.
   const register = useCallback(
     async ({ name, email, password, role }) => {
-      const { data } = await axiosClient.post('/auth/register', {
-        name: name.trim(),
-        email: email.trim(),
-        password,
-        role,
-      });
+      clearSession();
 
-      return saveSession(data);
+      const currentVersion = sessionVersion.current;
+      setLoading(true);
+
+      try {
+        const { data } = await axiosClient.post('/auth/register', {
+          name: name.trim(),
+          email: email.trim(),
+          password,
+          role,
+        });
+
+        if (sessionVersion.current !== currentVersion) {
+          throw new Error('Registration was interrupted by another session operation.');
+        }
+
+        // Do not save any token returned by registration.
+        localStorage.removeItem(TOKEN_KEY);
+        setUser(null);
+
+        return data;
+      } finally {
+        if (sessionVersion.current === currentVersion) {
+          setLoading(false);
+        }
+      }
     },
-    [saveSession]
+    [clearSession]
   );
 
   const logout = useCallback(() => {
-    localStorage.removeItem(TOKEN_KEY);
-    setUser(null);
-    navigate('/login');
-  }, [navigate]);
+    clearSession();
+    setLoading(false);
+    navigate('/login', { replace: true });
+  }, [clearSession, navigate]);
 
   const value = useMemo(
     () => ({
