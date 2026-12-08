@@ -34,7 +34,7 @@ function validate(form) {
 }
 
 export default function RegisterPage() {
-  const { user, register } = useAuth();
+  const { user, register, loading } = useAuth();
   const navigate = useNavigate();
 
   const [form, setForm] = useState({
@@ -51,10 +51,19 @@ export default function RegisterPage() {
   const [submitting, setSubmitting] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
-  if (user) {
-    return <Navigate to={roleHome(user.role)} replace />;
-  }
+ if (loading) {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-gray-50">
+      <p className="text-sm font-medium text-gray-600">
+        Checking your session...
+      </p>
+    </div>
+  );
+}
 
+if (user) {
+  return <Navigate to={roleHome(user.role)} replace />;
+}
   const handleChange = (event) => {
     const { name, value } = event.target;
 
