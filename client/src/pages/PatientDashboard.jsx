@@ -155,7 +155,7 @@ export default function PatientDashboard() {
           </div>
           <div className="flex flex-wrap gap-2">
           <Link
-            to="/consultations/new"
+            to="/"
             className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
           >
             New consultation
