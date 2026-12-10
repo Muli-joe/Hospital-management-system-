@@ -154,12 +154,12 @@ export default function PatientDashboard() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Link
-              to="/"
-              className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
-            >
-              New consultation
-            </Link>
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+          >
+            New consultation
+          </Link>
             <button
               type="button"
               onClick={loadDashboard}
